@@ -21,8 +21,15 @@ func SnellSingbox(snellURL string) (*T.Outbound, error) {
 	} else if userKey == "" && u.Username != "" {
 		userKey = u.Username
 	}
+	version := toInt(getOneOfN(decoded, "4", "version"))
+	if version == 5 {
+		// A Snell v5 server speaks v4 to v4 clients, and v5 adds no client side but the QUIC proxy, which
+		// sing-snell does not have: sing-box's outbound takes version 4 or 6, so a v5 server's link, the one
+		// snell-server v5 users share, is read as version 4.
+		version = 4
+	}
 	options := &T.SnellOutboundOptions{
-		Version: toInt(getOneOfN(decoded, "4", "version")),
+		Version: version,
 		AbstractSnellOutboundOptions: T.AbstractSnellOutboundOptions{
 			DialerOptions: getDialerOptions(decoded),
 			ServerOptions: u.GetServerOption(),
