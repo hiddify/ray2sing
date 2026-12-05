@@ -57,6 +57,8 @@ var configTypes = map[string]ParserFunc{
 	"slipnet-enc://": SlipnetSingbox,
 	"dnst://":        DnstSingbox,
 	"masque://":      MasqueSingbox,
+	"sq://":          ShadowQUICSingbox,
+	"shadowquic://":  ShadowQUICSingbox,
 	"aether://":      AetherSingbox,
 	"tor://":         TorSingbox,
 }
