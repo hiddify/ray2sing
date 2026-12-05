@@ -28,7 +28,6 @@ func TestShadowsocks(t *testing.T) {
 	ray2sing.CheckUrlAndJson(url, expectedJSON, t)
 }
 
-
 func TestShadowsocksEIHBase64(t *testing.T) {
 	// EIH extension: https://github.com/Shadowsocks-NET/shadowsocks-specs/blob/main/2022-2-shadowsocks-2022-extensible-identity-headers.md
 	// Named as "multi-user" in https://sing-box.sagernet.org/configuration/inbound/shadowsocks/#structure
@@ -54,7 +53,6 @@ func TestShadowsocksEIHBase64(t *testing.T) {
 	ray2sing.CheckUrlAndJson(url, expectedJSON, t)
 }
 
-
 func TestShadowsocksEIHPlain(t *testing.T) {
 	// EIH extension: https://github.com/Shadowsocks-NET/shadowsocks-specs/blob/main/2022-2-shadowsocks-2022-extensible-identity-headers.md
 	// Named as "multi-user" in https://sing-box.sagernet.org/configuration/inbound/shadowsocks/#structure
@@ -76,5 +74,76 @@ func TestShadowsocksEIHPlain(t *testing.T) {
 	  }
 	`
 
+	ray2sing.CheckUrlAndJson(url, expectedJSON, t)
+}
+
+// Legacy (pre-SIP002) form: ss://BASE64(method:password@host:port)#name, as v2rayN publishes it.
+// The whole authority is base64, so url.Parse used to take it as the host (hiddify-app#2626).
+func TestShadowsocksLegacyBase64(t *testing.T) {
+	// b64decode = "2022-blake3-aes-128-gcm:q7D74AV8BFV4QI75ejU/gMubXDxz12G+/Sj7EIrLvBw=@10.20.30.40:8388"
+	const encoded = "MjAyMi1ibGFrZTMtYWVzLTEyOC1nY206cTdENzRBVjhCRlY0UUk3NWVqVS9nTXViWER4ejEyRysvU2o3RUlyTHZCdz1AMTAuMjAuMzAuNDA6ODM4OA"
+	expectedJSON := `
+	{
+		"outbounds": [
+		  {
+			"type": "shadowsocks",
+			"tag": "legacy § 0",
+			"server": "10.20.30.40",
+			"server_port": 8388,
+			"method": "2022-blake3-aes-128-gcm",
+			"password": "q7D74AV8BFV4QI75ejU/gMubXDxz12G+/Sj7EIrLvBw="
+		  }
+		]
+	  }
+	`
+	for name, url := range map[string]string{
+		"padded":       "ss://" + encoded + "==#legacy",
+		"unpadded":     "ss://" + encoded + "#legacy",
+		"escapedPad":   "ss://" + encoded + "%3D%3D#legacy",
+		"trailingCRLF": "ss://" + encoded + "#legacy\r\n",
+	} {
+		t.Run(name, func(t *testing.T) { ray2sing.CheckUrlAndJson(url, expectedJSON, t) })
+	}
+}
+
+func TestShadowsocksLegacyBase64SlashPlus(t *testing.T) {
+	// b64decode(YWVzLTEyOC1nY206eHg/Pz8+QDEuMi4zLjQ6ODM4OA==) = "aes-128-gcm:xx???>@1.2.3.4:8388";
+	// the encoded text holds "/" and "+", and a "/?" before the parameters.
+	url := "ss://YWVzLTEyOC1nY206eHg/Pz8+QDEuMi4zLjQ6ODM4OA==/?uot=1#slash"
+	expectedJSON := `
+	{
+		"outbounds": [
+		  {
+			"type": "shadowsocks",
+			"tag": "slash § 0",
+			"server": "1.2.3.4",
+			"server_port": 8388,
+			"method": "aes-128-gcm",
+			"password": "xx???>",
+			"udp_over_tcp": {"enabled": true}
+		  }
+		]
+	  }
+	`
+	ray2sing.CheckUrlAndJson(url, expectedJSON, t)
+}
+
+func TestShadowsocksLegacyBase64IPv6(t *testing.T) {
+	// b64decode = "aes-256-gcm:pass@[2001:db8::1]:8388"
+	url := "ss://YWVzLTI1Ni1nY206cGFzc0BbMjAwMTpkYjg6OjFdOjgzODg=#v6"
+	expectedJSON := `
+	{
+		"outbounds": [
+		  {
+			"type": "shadowsocks",
+			"tag": "v6 § 0",
+			"server": "2001:db8::1",
+			"server_port": 8388,
+			"method": "aes-256-gcm",
+			"password": "pass"
+		  }
+		]
+	  }
+	`
 	ray2sing.CheckUrlAndJson(url, expectedJSON, t)
 }
