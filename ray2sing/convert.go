@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/url"
-	"os"
 	"runtime"
 
 	"strconv"
@@ -164,6 +163,7 @@ func GenerateConfigLite(input string, useXrayWhenPossible bool) (*option.Options
 	var endpoints []T.Endpoint
 	var declaredIPv6 map[string]bool // a link's ipv6=1 or ipv6=0, by the final tag
 	counter := 0
+	failures := &NoOutboundsError{} // why the lines gave no outbound, when none did
 
 	for _, config := range configArray {
 		if len(config) < 5 || config[0] == '#' || config[0] == '/' {
@@ -171,6 +171,7 @@ func GenerateConfigLite(input string, useXrayWhenPossible bool) (*option.Options
 		}
 		detourTag := ""
 		config = unescapeHTMLAmpersand(config)
+		failures.Lines++
 
 		chains := strings.Split(expandLinks(config), " -> ")
 		for i := len(chains) - 1; i >= 0; i-- {
@@ -184,8 +185,7 @@ func GenerateConfigLite(input string, useXrayWhenPossible bool) (*option.Options
 			outend, err := processSingleConfig(chain, useXrayWhenPossible)
 
 			if err != nil {
-				fmt.Fprintf(os.Stderr, "Error in %s \n %v\n", config, err)
-
+				failures.add(chain, err, chain1, config)
 				continue
 			}
 
@@ -236,7 +236,7 @@ func GenerateConfigLite(input string, useXrayWhenPossible bool) (*option.Options
 	}
 
 	if len(outbounds) == 0 && len(endpoints) == 0 {
-		return nil, E.New("No outbounds found")
+		return nil, failures
 	}
 
 	fullConfig := T.Options{
@@ -266,7 +266,8 @@ func Ray2SingboxOptions(ctx context.Context, configs string, useXrayWhenPossible
 			stackTrace := make([]byte, 1024)
 			s := runtime.Stack(stackTrace, false)
 			stackStr := fmt.Sprint(string(stackTrace[:s]))
-			err = E.New("Error in Parsing", configs, r, "Stack trace:", stackStr)
+			// not the links: they carry passwords and addresses, and the error reaches the user and the logs
+			err = E.New("Error in Parsing:", r, "Stack trace:", stackStr)
 
 		}
 	}()

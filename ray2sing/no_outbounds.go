@@ -1,0 +1,119 @@
+package ray2sing
+
+import (
+	"fmt"
+	"regexp"
+	"sort"
+	"strings"
+)
+
+// NoOutboundsError tells why share links gave no outbound: how many lines there were, which
+// kinds of link are not supported, and the first error of a supported one. It keeps no part of a
+// link, which carries passwords and addresses: only its scheme, and the error with the link cut out.
+type NoOutboundsError struct {
+	// Lines is the number of lines read, comments and blank lines left out.
+	Lines int
+	// Unsupported counts the lines that are not a supported link, by scheme ("happ://"); a line
+	// that is no link at all is counted as "text".
+	Unsupported map[string]int
+	// Failed is the number of supported links that could not be read.
+	Failed int
+	// FirstScheme and FirstError are the scheme and the error of the first of them.
+	FirstScheme string
+	FirstError  string
+}
+
+// TextLine is the scheme of a line that is no link.
+const TextLine = "text"
+
+var schemePattern = regexp.MustCompile(`^([a-zA-Z][a-zA-Z0-9+.-]{0,31})://`)
+
+// linkScheme is the scheme of a link with its "://", or TextLine for a line that is no link.
+func linkScheme(line string) string {
+	if strings.HasPrefix(line, "[Interface]") {
+		return "[Interface]"
+	}
+	if m := schemePattern.FindStringSubmatch(line); m != nil {
+		return strings.ToLower(m[1]) + "://"
+	}
+	return TextLine
+}
+
+// isSupportedLink reports a line that one of the parsers reads.
+func isSupportedLink(line string) bool {
+	for prefix := range configTypes {
+		if strings.HasPrefix(line, prefix) {
+			return true
+		}
+	}
+	for prefix := range endpointParsers {
+		if strings.HasPrefix(line, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// add counts a line that gave no outbound, with its parser's error; secrets are other forms of the
+// line (before base64 decoding) to cut out of the error too.
+func (e *NoOutboundsError) add(line string, err error, secrets ...string) {
+	scheme := linkScheme(line)
+	if !isSupportedLink(line) {
+		if e.Unsupported == nil {
+			e.Unsupported = map[string]int{}
+		}
+		e.Unsupported[scheme]++
+		return
+	}
+	e.Failed++
+	if e.FirstError == "" {
+		e.FirstScheme = scheme
+		e.FirstError = redact(err.Error(), append(secrets, line)...)
+	}
+}
+
+// linkInText is a link quoted in an error: url errors quote the whole link, often without its
+// fragment, so the link as given is not enough to find it.
+var linkInText = regexp.MustCompile(`[a-zA-Z][a-zA-Z0-9+.-]*://[^\s"'<>]*`)
+
+// redact cuts the link and its parts out of a parser's error.
+func redact(message string, secrets ...string) string {
+	for _, s := range secrets {
+		if len(s) >= 4 {
+			message = strings.ReplaceAll(message, s, "<link>")
+		}
+	}
+	message = linkInText.ReplaceAllString(message, "<link>")
+	const max = 200
+	if runes := []rune(message); len(runes) > max {
+		message = string(runes[:max]) + "…"
+	}
+	return message
+}
+
+func (e *NoOutboundsError) Error() string {
+	if e.Lines == 0 {
+		return "no links found"
+	}
+	var parts []string
+	if len(e.Unsupported) > 0 {
+		schemes := make([]string, 0, len(e.Unsupported))
+		for scheme := range e.Unsupported {
+			schemes = append(schemes, scheme)
+		}
+		sort.Strings(schemes)
+		var kinds []string
+		for _, scheme := range schemes {
+			if scheme == TextLine {
+				kinds = append(kinds, fmt.Sprintf("%d not a link", e.Unsupported[scheme]))
+			} else {
+				kinds = append(kinds, fmt.Sprintf("%d %s", e.Unsupported[scheme], scheme))
+			}
+		}
+		parts = append(parts, "not supported: "+strings.Join(kinds, ", "))
+	}
+	if e.Failed > 0 {
+		parts = append(parts, fmt.Sprintf("%d could not be read, the first %s: %s", e.Failed, e.FirstScheme, e.FirstError))
+	}
+	return fmt.Sprintf("none of the %d lines is a config (%s)", e.Lines, strings.Join(parts, "; "))
+}
