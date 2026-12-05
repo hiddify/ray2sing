@@ -25,6 +25,7 @@ var configTypes = map[string]ParserFunc{
 	"ss://":          ShadowsocksSingbox,
 	"tuic://":        TuicSingbox,
 	"juicity://":     JuicitySingbox,
+	"gooserelay://":  GooseRelaySingbox,
 	"hysteria://":    HysteriaSingbox,
 	"hysteria2://":   Hysteria2Singbox,
 	"hy2://":         Hysteria2Singbox,
