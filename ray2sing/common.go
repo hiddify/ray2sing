@@ -100,6 +100,7 @@ func getTLSOptions(decoded map[string]string) T.OutboundTLSOptionsContainer {
 	// cipherSuites: Xray's TLS cipher suites, separated by ":" (Xray) or ","; sing-box applies them
 	// to the standard TLS client, that is without a fingerprint or with fp=unsafe
 	tlsOptions.CipherSuites = parseCipherSuites(getOneOfN(decoded, "", "cipherSuites", "cipher_suites", "cs"))
+	tlsOptions.Spoof, tlsOptions.SpoofMethod = getSpoofOptions(decoded)
 	// fragment size/sleep is applied via dialer.TLSFragment in getDialerOptions
 	// (not tls.fragment) so ClientHello uses the configured ranges.
 	if alpn, ok := decoded["alpn"]; ok && alpn != "" {
@@ -125,6 +126,22 @@ func getTLSOptions(decoded map[string]string) T.OutboundTLSOptionsContainer {
 		TLS: tlsOptions,
 	}
 
+}
+
+// getSpoofOptions reads the link's SNI spoof: spoof=<allowed SNI> makes sing-box send a fake
+// ClientHello with that name before the real one, and spoof_method chooses how the server is made to
+// drop the fake (wrong-sequence, wrong-checksum, wrong-ack, wrong-md5, wrong-timestamp). REALITY
+// refuses it, so it is not set there. Whether this device can send it (raw sockets) is decided by
+// hiddify-core when it builds the config.
+func getSpoofOptions(decoded map[string]string) (string, string) {
+	if isReality(decoded) {
+		return "", ""
+	}
+	spoof := strings.TrimSpace(getOneOfN(decoded, "", "spoof", "spoof_sni", "spoofSni"))
+	if spoof == "" {
+		return "", ""
+	}
+	return spoof, strings.ToLower(strings.TrimSpace(getOneOfN(decoded, "", "spoof_method", "spoofMethod")))
 }
 
 // parseCipherSuites keeps the names sing-box knows (Go's secure suites), as Xray skips a name it does not know:
