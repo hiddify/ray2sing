@@ -141,7 +141,12 @@ func ParseOVPN(profile, name, username, password string) (*T.Endpoint, error) {
 			if end := strings.Index(line, ">"); end > 1 {
 				// an inline block; its content may start on the same line ("<key>-----BEGIN...")
 				inBlock = strings.ToLower(strings.TrimSpace(line[1:end]))
-				blockLine(strings.TrimSpace(line[end+1:]))
+				content := strings.TrimSpace(line[end+1:])
+				if content != "" && (content[0] == '#' || content[0] == ';') {
+					// a comment after the tag, not the block's first line
+					content = ""
+				}
+				blockLine(content)
 				continue
 			}
 		}
@@ -158,9 +163,7 @@ func ParseOVPN(profile, name, username, password string) (*T.Endpoint, error) {
 		case "remote":
 			remote := T.OpenVPNRemoteOptions{}
 			remote.Server = arg(0)
-			if p, err := strconv.Atoi(arg(1)); err == nil {
-				remote.ServerPort = uint16(p)
-			}
+			remote.ServerPort = ovpnPort(arg(1))
 			remote.Network = ovpnNetwork(arg(2))
 			if connection != nil {
 				connection.remote = append(connection.remote, remote)
@@ -168,11 +171,11 @@ func ParseOVPN(profile, name, username, password string) (*T.Endpoint, error) {
 				remotes = append(remotes, remote)
 			}
 		case "port", "rport":
-			if p, err := strconv.Atoi(arg(0)); err == nil {
+			if p := ovpnPort(arg(0)); p != 0 {
 				if connection != nil {
-					connection.port = uint16(p)
+					connection.port = p
 				} else {
-					port = uint16(p)
+					port = p
 				}
 			}
 		case "proto":
@@ -476,6 +479,16 @@ func ovpnFields(line string) []string {
 		fields = append(fields, current.String())
 	}
 	return fields
+}
+
+// ovpnPort is a port as a directive gives it, 0 when it is not one (not a number, or out of
+// range), which leaves the port to the next default.
+func ovpnPort(value string) uint16 {
+	port, err := strconv.ParseUint(value, 10, 16)
+	if err != nil {
+		return 0
+	}
+	return uint16(port)
 }
 
 // ovpnNetwork is the endpoint's network for a proto: udp, tcp (tcp-client), udp4, tcp6...

@@ -216,6 +216,31 @@ func TestOpenVPNPeerFingerprint(t *testing.T) {
 	require.ErrorContains(t, err, "peer-fingerprint")
 }
 
+// A comment after the tag that opens an inline block is not the block's first line.
+func TestOpenVPNCommentAfterInlineBlockTag(t *testing.T) {
+	profile := strings.NewReplacer(
+		"<auth-user-pass>\n", "<auth-user-pass> # the account\n",
+		"<cert>\n", "<cert> ; the client's\n",
+	).Replace(hOVPNProfile)
+	endpoint, err := ParseOVPN(profile, "", "", "")
+	require.NoError(t, err)
+	opts := hOpenVPN(t, endpoint)
+	require.Equal(t, "alice", opts.Username)
+	require.Equal(t, "secret", opts.Password)
+	require.Len(t, opts.TLS.ClientCertificate, 3)
+}
+
+// A port that is not one (out of range, not a number) is not read as another port.
+func TestOpenVPNPortOutOfRange(t *testing.T) {
+	endpoint, err := ParseOVPN(strings.Replace(hOVPNProfile, "remote vpn.example.com 1194\n", "port 8443\nremote vpn.example.com 70000\n", 1), "", "", "")
+	require.NoError(t, err)
+	require.EqualValues(t, 8443, hOpenVPN(t, endpoint).ServerPort, "the profile's port")
+
+	endpoint, err = ParseOVPN(strings.Replace(hOVPNProfile, "remote vpn.example.com 1194\n", "port 70000\nremote vpn.example.com\n", 1), "", "", "")
+	require.NoError(t, err)
+	require.EqualValues(t, 1194, hOpenVPN(t, endpoint).ServerPort, "the default port")
+}
+
 // A profile may give its servers in <connection> blocks, each with its own remote, proto and
 // port (#2801); what a block does not set comes from the profile.
 func TestOpenVPNConnectionBlocks(t *testing.T) {
