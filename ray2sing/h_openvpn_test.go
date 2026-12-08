@@ -215,3 +215,100 @@ func TestOpenVPNPeerFingerprint(t *testing.T) {
 	_, err = ParseOVPN(withoutCA, "", "", "")
 	require.ErrorContains(t, err, "peer-fingerprint")
 }
+
+// A profile may give its servers in <connection> blocks, each with its own remote, proto and
+// port (#2801); what a block does not set comes from the profile.
+func TestOpenVPNConnectionBlocks(t *testing.T) {
+	head, tail, _ := strings.Cut(hOVPNProfile, "remote vpn.example.com 1194\n")
+	one := head + "<connection>\nremote one.example.com 1195 udp\nnobind\nconnect-retry 5 5\n</connection>\n" + tail
+	options, err := Ray2SingboxOptions(context.Background(), one, false)
+	require.NoError(t, err)
+	require.Len(t, options.Endpoints, 1)
+	opts := hOpenVPN(t, &options.Endpoints[0])
+	require.Equal(t, "one.example.com", opts.Server)
+	require.EqualValues(t, 1195, opts.ServerPort)
+	require.Equal(t, "udp", opts.Network)
+	require.Equal(t, "alice", opts.Username, "the blocks after it are still read")
+
+	two := strings.Replace(head, "proto udp\n", "proto tcp\nport 8443\n", 1) +
+		"<Connection>\nremote a.example.com\nproto udp\nport 1196\n</Connection>\n" +
+		"<connection>\nremote b.example.com\n</connection>\n" + tail
+	endpoint, err := ParseOVPN(two, "", "", "")
+	require.NoError(t, err)
+	opts = hOpenVPN(t, endpoint)
+	require.Len(t, opts.Servers, 2)
+	require.Equal(t, "a.example.com", opts.Servers[0].Server)
+	require.EqualValues(t, 1196, opts.Servers[0].ServerPort, "the block's port")
+	require.Equal(t, "udp", opts.Servers[0].Network, "the block's proto")
+	require.Equal(t, "b.example.com", opts.Servers[1].Server)
+	require.EqualValues(t, 8443, opts.Servers[1].ServerPort, "the profile's port")
+	require.Equal(t, "tcp", opts.Servers[1].Network, "the profile's proto")
+	require.Equal(t, "a.example.com", endpoint.Tag)
+
+	// a comment after a tag, and a block that is not closed before the next one opens
+	loose := head + "<connection> # first\nremote a.example.com 1195\n<connection>\nremote b.example.com 1196\n</connection> # last\n" + tail
+	endpoint, err = ParseOVPN(loose, "", "", "")
+	require.NoError(t, err)
+	opts = hOpenVPN(t, endpoint)
+	require.Len(t, opts.Servers, 2)
+	require.Equal(t, "a.example.com", opts.Servers[0].Server)
+	require.EqualValues(t, 1195, opts.Servers[0].ServerPort)
+	require.Equal(t, "b.example.com", opts.Servers[1].Server)
+	require.EqualValues(t, 1196, opts.Servers[1].ServerPort)
+	require.Equal(t, "alice", opts.Username, "the blocks after it are still read")
+}
+
+// A profile that logs in with a username and password may still carry a <cert> without its
+// <key> (#2801); the half pair can not authenticate anything and is not sent.
+func TestOpenVPNCertificateWithoutKey(t *testing.T) {
+	noKey := strings.Replace(hOVPNProfile, "<key>\n-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgY2xpZW50X2tleQ==\n-----END PRIVATE KEY-----\n</key>\n", "", 1)
+	require.NotEqual(t, hOVPNProfile, noKey)
+	// as reported: inline credentials only, no auth-user-pass directive
+	inlineOnly := strings.Replace(noKey, "auth-user-pass\n", "client-cert-not-required\n", 1)
+	for _, profile := range []string{noKey, inlineOnly} {
+		endpoint, err := ParseOVPN(profile, "", "", "")
+		require.NoError(t, err)
+		opts := hOpenVPN(t, endpoint)
+		require.Empty(t, opts.TLS.ClientCertificate)
+		require.Empty(t, opts.TLS.ClientKey)
+		require.NotEmpty(t, opts.TLS.Certificate)
+		require.Equal(t, "alice", opts.Username)
+	}
+
+	// without a username and password the half pair stays, for the endpoint to refuse
+	noAuth := strings.Replace(noKey, "auth-user-pass\n", "", 1)
+	noAuth = strings.Replace(noAuth, "<auth-user-pass>\nalice\nsecret\n</auth-user-pass>\n", "", 1)
+	endpoint, err := ParseOVPN(noAuth, "", "", "")
+	require.NoError(t, err)
+	opts := hOpenVPN(t, endpoint)
+	require.Len(t, opts.TLS.ClientCertificate, 3)
+	require.Empty(t, opts.TLS.ClientKey)
+
+	// the key is in a file beside the profile: the certificate is no leftover, and stays too
+	keyInFile := strings.Replace(noKey, "auth-user-pass\n", "auth-user-pass\nkey client.key\n", 1)
+	endpoint, err = ParseOVPN(keyInFile, "", "", "")
+	require.NoError(t, err)
+	opts = hOpenVPN(t, endpoint)
+	require.Len(t, opts.TLS.ClientCertificate, 3)
+	require.Empty(t, opts.TLS.ClientKey)
+
+	// so does a key that a token, a certificate store or the management interface holds
+	for _, held := range []string{"pkcs11-id 'slot/id'", "cryptoapicert \"THUMB:f6 49 24 41\"", "management-external-key"} {
+		endpoint, err = ParseOVPN(strings.Replace(noKey, "auth-user-pass\n", "auth-user-pass\n"+held+"\n", 1), "", "", "")
+		require.NoError(t, err)
+		require.Len(t, hOpenVPN(t, endpoint).TLS.ClientCertificate, 3, held)
+	}
+
+	// a key directive that only points at the inline block names no file, however it is spelled
+	for _, inline := range []string{"key [inline]", "key [[INLINE]]"} {
+		endpoint, err = ParseOVPN(strings.Replace(noKey, "auth-user-pass\n", "auth-user-pass\n"+inline+"\n", 1), "", "", "")
+		require.NoError(t, err)
+		require.Empty(t, hOpenVPN(t, endpoint).TLS.ClientCertificate, inline)
+	}
+
+	// a second copy of the certificate in a file does not make up for the missing key
+	certInFile := strings.Replace(noKey, "auth-user-pass\n", "auth-user-pass\ncert client.crt\n", 1)
+	endpoint, err = ParseOVPN(certInFile, "", "", "")
+	require.NoError(t, err)
+	require.Empty(t, hOpenVPN(t, endpoint).TLS.ClientCertificate)
+}

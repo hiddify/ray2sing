@@ -94,6 +94,10 @@ func ParseOVPN(profile, name, username, password string) (*T.Endpoint, error) {
 		controlWrap   string
 		hasDataCipher bool
 		fingerprints  []string
+		// connection is the <connection> block being read, nil outside one
+		connection *ovpnConnection
+		// certFile, keyFile: the client's certificate or key is in a file beside the profile
+		certFile, keyFile bool
 	)
 	// blockLine adds a line to the open inline block, closing it at its end tag, which some
 	// profiles put right after the content ("-----END PRIVATE KEY-----</key>").
@@ -117,6 +121,20 @@ func ParseOVPN(profile, name, username, password string) (*T.Endpoint, error) {
 			continue
 		}
 		if line == "" || line[0] == '#' || line[0] == ';' {
+			continue
+		}
+		// a <connection> block holds directives, not data: servers with their own remote,
+		// proto and port, the rest falling back to the profile's
+		if opened, closed := ovpnConnectionTag(line); opened {
+			if connection != nil {
+				// the block before it was never closed: keep its servers
+				remotes = append(remotes, connection.remotes()...)
+			}
+			connection = &ovpnConnection{}
+			continue
+		} else if closed && connection != nil {
+			remotes = append(remotes, connection.remotes()...)
+			connection = nil
 			continue
 		}
 		if strings.HasPrefix(line, "<") && !strings.HasPrefix(line, "</") {
@@ -144,13 +162,25 @@ func ParseOVPN(profile, name, username, password string) (*T.Endpoint, error) {
 				remote.ServerPort = uint16(p)
 			}
 			remote.Network = ovpnNetwork(arg(2))
-			remotes = append(remotes, remote)
+			if connection != nil {
+				connection.remote = append(connection.remote, remote)
+			} else {
+				remotes = append(remotes, remote)
+			}
 		case "port", "rport":
 			if p, err := strconv.Atoi(arg(0)); err == nil {
-				port = uint16(p)
+				if connection != nil {
+					connection.port = uint16(p)
+				} else {
+					port = uint16(p)
+				}
 			}
 		case "proto":
-			proto = ovpnNetwork(arg(0))
+			if connection != nil {
+				connection.proto = ovpnNetwork(arg(0))
+			} else {
+				proto = ovpnNetwork(arg(0))
+			}
 		case "remote-random":
 			opts.RemoteRandom = true
 		case "dev":
@@ -188,6 +218,14 @@ func ParseOVPN(profile, name, username, password string) (*T.Endpoint, error) {
 		case "secret": // secret [file] [direction]
 			hasSecret = true
 			secretDir = ovpnLastDirection(args)
+		case "cert", "key", "pkcs12", "cryptoapicert", "pkcs11-id", "management-external-key":
+			// in a file beside the profile, a token or a certificate store, none of which is
+			// read; the half is not a leftover then
+			keyOnly := directive == "key" || directive == "management-external-key"
+			if directive == "management-external-key" || (arg(0) != "" && !ovpnInlineTag(arg(0))) {
+				certFile = certFile || !keyOnly
+				keyFile = keyFile || directive != "cert"
+			}
 		case "remote-cert-tls":
 			tls.RemoteCertificateTLS = arg(0)
 		case "ns-cert-type":
@@ -283,6 +321,10 @@ func ParseOVPN(profile, name, username, password string) (*T.Endpoint, error) {
 		// a block the file never closes: keep what it has
 		blocks[inBlock] = blockLines
 	}
+	if connection != nil {
+		// a <connection> the file never closes: keep its servers
+		remotes = append(remotes, connection.remotes()...)
+	}
 	if len(remotes) == 0 {
 		return nil, fmt.Errorf("ovpn: no remote server")
 	}
@@ -341,6 +383,19 @@ func ParseOVPN(profile, name, username, password string) (*T.Endpoint, error) {
 		if len(tls.Certificate) == 0 && len(tls.PeerFingerprint) == 0 {
 			return nil, fmt.Errorf("ovpn: no inline <ca> certificate or peer-fingerprint")
 		}
+		// otherHalfInFile: the half that is not inline is named as a file beside the profile
+		otherHalfInFile := keyFile
+		if len(tls.ClientCertificate) == 0 {
+			otherHalfInFile = certFile
+		}
+		if (len(tls.ClientCertificate) > 0) != (len(tls.ClientKey) > 0) && (authUserPass || len(blocks["auth-user-pass"]) > 0) && !otherHalfInFile {
+			// a certificate without its private key (or a key without its certificate) can not
+			// authenticate the client; a profile that logs in with a username and password
+			// carries one only as a leftover, so neither is sent. Without auth-user-pass, or
+			// when the other half is in a file that is not here, the half pair is kept and
+			// the endpoint refuses it with its own error.
+			tls.ClientCertificate, tls.ClientKey = nil, nil
+		}
 		for _, wrap := range []struct{ kind, block string }{{"tls_crypt_v2", "tls-crypt-v2"}, {"tls_crypt", "tls-crypt"}, {"tls_auth", "tls-auth"}} {
 			if key := blocks[wrap.block]; len(key) > 0 && (controlWrap == "" || controlWrap == wrap.kind) {
 				control := &T.OpenVPNControlWrapOptions{Type: wrap.kind, Key: key}
@@ -358,6 +413,43 @@ func ParseOVPN(profile, name, username, password string) (*T.Endpoint, error) {
 		name = remotes[0].Server
 	}
 	return &T.Endpoint{Type: C.TypeOpenVPNClient, Tag: name, Options: opts}, nil
+}
+
+// ovpnConnectionTag reports whether line opens or closes a <connection> block; a comment may
+// follow the tag.
+func ovpnConnectionTag(line string) (opened, closed bool) {
+	tag := strings.ToLower(line)
+	if i := strings.IndexAny(tag, "#;"); i >= 0 {
+		tag = strings.TrimSpace(tag[:i])
+	}
+	return tag == "<connection>", tag == "</connection>"
+}
+
+// ovpnInlineTag reports whether a file argument stands for an inline block: [inline], or
+// [[INLINE]] as OpenVPN itself writes it.
+func ovpnInlineTag(value string) bool {
+	return strings.EqualFold(strings.Trim(value, "[]"), "inline")
+}
+
+// ovpnConnection is a <connection> block: its servers, and the proto and port they default to.
+type ovpnConnection struct {
+	remote []T.OpenVPNRemoteOptions
+	port   uint16
+	proto  string
+}
+
+// remotes are the block's servers, each with the block's port and proto where it names none;
+// what the block does not set either is left for the profile's.
+func (c *ovpnConnection) remotes() []T.OpenVPNRemoteOptions {
+	for i := range c.remote {
+		if c.remote[i].ServerPort == 0 {
+			c.remote[i].ServerPort = c.port
+		}
+		if c.remote[i].Network == "" {
+			c.remote[i].Network = c.proto
+		}
+	}
+	return c.remote
 }
 
 // ovpnFields splits a directive into its words, a quoted one whole.
