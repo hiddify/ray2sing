@@ -191,3 +191,27 @@ func TestOpenVPNInlineBlockTagsOnContentLines(t *testing.T) {
 	require.Equal(t, "alice", opts.Username, "the blocks after it are still read")
 	require.Len(t, opts.TLS.ControlWrap.Key, 3)
 }
+
+// A pinned server certificate stands for the certificate authority, as a directive or a block;
+// the endpoint takes it in its canonical form.
+func TestOpenVPNPeerFingerprint(t *testing.T) {
+	const fingerprint = "AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89"
+	const canonical = "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+	withoutCA := "client\ndev tun\nremote vpn.example.com 1194\nauth-user-pass\n"
+
+	endpoint, err := ParseOVPN(withoutCA+"peer-fingerprint "+fingerprint+"\n", "", "", "")
+	require.NoError(t, err)
+	opts := hOpenVPN(t, endpoint)
+	require.Equal(t, []string{canonical}, []string(opts.TLS.PeerFingerprint))
+	require.Empty(t, opts.TLS.Certificate)
+
+	endpoint, err = ParseOVPN(withoutCA+"<peer-fingerprint>\n"+fingerprint+"\n"+strings.ToLower(fingerprint)+"\n</peer-fingerprint>\n", "", "", "")
+	require.NoError(t, err)
+	require.Equal(t, []string{canonical, canonical}, []string(hOpenVPN(t, endpoint).TLS.PeerFingerprint))
+
+	_, err = ParseOVPN(withoutCA+"peer-fingerprint AB:CD\n", "", "", "")
+	require.ErrorContains(t, err, "not a SHA-256 fingerprint")
+
+	_, err = ParseOVPN(withoutCA, "", "", "")
+	require.ErrorContains(t, err, "peer-fingerprint")
+}

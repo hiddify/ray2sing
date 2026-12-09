@@ -20,7 +20,8 @@ import (
 // user and pass are for a profile that asks for them (auth-user-pass) without carrying them
 // inline. Both become an openvpn-client endpoint; the certificates and keys must be inline
 // (<ca>, <cert>, <key>, <tls-auth>, <tls-crypt>, <tls-crypt-v2>, <secret>), as a link or a
-// pasted file has no files beside it.
+// pasted file has no files beside it. A pinned server certificate (peer-fingerprint, a directive or
+// a <peer-fingerprint> block) may stand for <ca>.
 
 // ovpnDirective matches a line that only an OpenVPN profile has.
 var ovpnDirective = regexp.MustCompile(`(?m)^[ \t]*(remote[ \t]+\S|<ca>|<tls-crypt|<tls-auth|dev[ \t]+tun|dev[ \t]+tap|auth-user-pass\b|remote-cert-tls\b)`)
@@ -92,6 +93,7 @@ func ParseOVPN(profile, name, username, password string) (*T.Endpoint, error) {
 		hasSecret     bool
 		controlWrap   string
 		hasDataCipher bool
+		fingerprints  []string
 	)
 	// blockLine adds a line to the open inline block, closing it at its end tag, which some
 	// profiles put right after the content ("-----END PRIVATE KEY-----</key>").
@@ -265,6 +267,10 @@ func ParseOVPN(profile, name, username, password string) (*T.Endpoint, error) {
 			opts.ExplicitExitNotify = uint32(n)
 		case "auth-user-pass":
 			authUserPass = true
+		case "peer-fingerprint": // peer-fingerprint AB:CD:..., or several in a <peer-fingerprint> block
+			if arg(0) != "" {
+				fingerprints = append(fingerprints, arg(0))
+			}
 		case "auth-retry":
 			opts.AuthRetry = arg(0)
 		case "static-challenge":
@@ -324,8 +330,16 @@ func ParseOVPN(profile, name, username, password string) (*T.Endpoint, error) {
 		tls.Certificate = blocks["ca"]
 		tls.ClientCertificate = blocks["cert"]
 		tls.ClientKey = blocks["key"]
-		if len(tls.Certificate) == 0 {
-			return nil, fmt.Errorf("ovpn: no inline <ca> certificate")
+		for _, fingerprint := range append(fingerprints, blocks["peer-fingerprint"]...) {
+			canonical, err := ovpnFingerprint(fingerprint)
+			if err != nil {
+				return nil, err
+			}
+			tls.PeerFingerprint = append(tls.PeerFingerprint, canonical)
+		}
+		// a pinned server certificate (peer-fingerprint) stands for the certificate authority, as in OpenVPN 2.6
+		if len(tls.Certificate) == 0 && len(tls.PeerFingerprint) == 0 {
+			return nil, fmt.Errorf("ovpn: no inline <ca> certificate or peer-fingerprint")
 		}
 		for _, wrap := range []struct{ kind, block string }{{"tls_crypt_v2", "tls-crypt-v2"}, {"tls_crypt", "tls-crypt"}, {"tls_auth", "tls-auth"}} {
 			if key := blocks[wrap.block]; len(key) > 0 && (controlWrap == "" || controlWrap == wrap.kind) {
@@ -416,4 +430,14 @@ func firstNonEmpty(values ...string) string {
 		}
 	}
 	return ""
+}
+
+// ovpnFingerprint is a peer-fingerprint (the SHA-256 of a certificate, "AB:CD:...") in the
+// canonical form of the endpoint: 64 lowercase hex digits.
+func ovpnFingerprint(fingerprint string) (string, error) {
+	canonical := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(fingerprint), ":", ""))
+	if len(canonical) != 64 || strings.Trim(canonical, "0123456789abcdef") != "" {
+		return "", fmt.Errorf("ovpn: peer-fingerprint %q is not a SHA-256 fingerprint", fingerprint)
+	}
+	return canonical, nil
 }
