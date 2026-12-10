@@ -230,6 +230,23 @@ func TestOpenVPNCommentAfterInlineBlockTag(t *testing.T) {
 	require.Len(t, opts.TLS.ClientCertificate, 3)
 }
 
+// Spaces may pad the name in an inline block's end tag as in its start tag; the block still ends
+// there, and the lines after it are read.
+func TestOpenVPNPaddedInlineBlockEndTag(t *testing.T) {
+	profile := strings.NewReplacer(
+		"<ca>\n", "< ca >\n",
+		"</ca>\n", "</ ca >\n",
+		"</cert>\n", "</cert > # the client's\n",
+	).Replace(hOVPNProfile)
+	endpoint, err := ParseOVPN(profile, "", "", "")
+	require.NoError(t, err)
+	opts := hOpenVPN(t, endpoint)
+	require.Len(t, opts.TLS.Certificate, 3)
+	require.Len(t, opts.TLS.ClientCertificate, 3)
+	require.Len(t, opts.TLS.ClientKey, 3)
+	require.Equal(t, "alice", opts.Username, "the blocks after it are still read")
+}
+
 // A port that is not one (out of range, not a number) is not read as another port.
 func TestOpenVPNPortOutOfRange(t *testing.T) {
 	endpoint, err := ParseOVPN(strings.Replace(hOVPNProfile, "remote vpn.example.com 1194\n", "port 8443\nremote vpn.example.com 70000\n", 1), "", "", "")
@@ -292,6 +309,18 @@ func TestOpenVPNConnectionBlocks(t *testing.T) {
 	require.EqualValues(t, 1195, opts.Servers[0].ServerPort)
 	require.Equal(t, "tcp", opts.Servers[0].Network)
 	require.EqualValues(t, 8443, opts.Servers[1].ServerPort, "the port after the first block is the profile's")
+
+	// a port and proto after a block are the defaults of the blocks below them, not of that one
+	bare := strings.Replace(head, "proto udp\n", "", 1)
+	late := bare + "<connection>\nremote a.example.com\n</connection>\nport 8443\nproto tcp\n<connection>\nremote b.example.com\n</connection>\n" + tail
+	endpoint, err = ParseOVPN(late, "", "", "")
+	require.NoError(t, err)
+	opts = hOpenVPN(t, endpoint)
+	require.Len(t, opts.Servers, 2)
+	require.EqualValues(t, 1194, opts.Servers[0].ServerPort, "the default port, as the profile had set none yet")
+	require.Equal(t, "udp", opts.Servers[0].Network, "the default proto, as the profile had set none yet")
+	require.EqualValues(t, 8443, opts.Servers[1].ServerPort)
+	require.Equal(t, "tcp", opts.Servers[1].Network)
 }
 
 // A profile that logs in with a username and password may still carry a <cert> without its

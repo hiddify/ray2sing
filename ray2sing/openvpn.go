@@ -103,7 +103,7 @@ func ParseOVPN(profile, name, username, password string) (*T.Endpoint, error) {
 	// profiles put right after the content ("-----END PRIVATE KEY-----</key>").
 	blockLine := func(line string) {
 		content, closed := line, false
-		if i := strings.Index(strings.ToLower(line), "</"+inBlock+">"); i >= 0 {
+		if i := ovpnBlockEnd(line, inBlock); i >= 0 {
 			content, closed = strings.TrimSpace(line[:i]), true
 		}
 		if content != "" {
@@ -124,16 +124,17 @@ func ParseOVPN(profile, name, username, password string) (*T.Endpoint, error) {
 			continue
 		}
 		// a <connection> block holds directives, not data: servers with their own remote,
-		// proto and port, the rest falling back to the profile's
+		// proto and port, the rest falling back to the profile's as set above the block (a
+		// proto or port after a block is not that block's default, as in OpenVPN)
 		if opened, closed := ovpnConnectionTag(line); opened {
 			if connection != nil {
 				// the block before it was never closed: keep its servers
-				remotes = append(remotes, connection.remotes()...)
+				remotes = append(remotes, connection.remotes(port, proto)...)
 			}
 			connection = &ovpnConnection{}
 			continue
 		} else if closed && connection != nil {
-			remotes = append(remotes, connection.remotes()...)
+			remotes = append(remotes, connection.remotes(port, proto)...)
 			connection = nil
 			continue
 		}
@@ -326,7 +327,7 @@ func ParseOVPN(profile, name, username, password string) (*T.Endpoint, error) {
 	}
 	if connection != nil {
 		// a <connection> the file never closes: keep its servers
-		remotes = append(remotes, connection.remotes()...)
+		remotes = append(remotes, connection.remotes(port, proto)...)
 	}
 	if len(remotes) == 0 {
 		return nil, fmt.Errorf("ovpn: no remote server")
@@ -435,6 +436,23 @@ func ovpnConnectionTag(line string) (opened, closed bool) {
 	return name == "connection", false
 }
 
+// ovpnBlockEnd is where the end tag of the inline block name starts in line, -1 when line has
+// none; spaces may pad the tag's name ("</ ca >"), as in the tag that opens the block.
+func ovpnBlockEnd(line, name string) int {
+	lower := strings.ToLower(line)
+	for from := 0; ; {
+		start := strings.Index(lower[from:], "</")
+		if start < 0 {
+			return -1
+		}
+		start += from
+		if end := strings.Index(lower[start:], ">"); end >= 0 && strings.TrimSpace(lower[start+2:start+end]) == name {
+			return start
+		}
+		from = start + 2
+	}
+}
+
 // ovpnInlineTag reports whether a file argument stands for an inline block: [inline], or
 // [[INLINE]] as OpenVPN itself writes it.
 func ovpnInlineTag(value string) bool {
@@ -449,14 +467,25 @@ type ovpnConnection struct {
 }
 
 // remotes are the block's servers, each with the block's port and proto where it names none;
-// what the block does not set either is left for the profile's.
-func (c *ovpnConnection) remotes() []T.OpenVPNRemoteOptions {
+// what the block does not set either is the profile's as it stands where the block is read
+// (port and proto, udp when the profile has set none yet): OpenVPN copies the defaults into a
+// block when it reads it, so a port or proto after the block does not reach back into it.
+func (c *ovpnConnection) remotes(port uint16, proto string) []T.OpenVPNRemoteOptions {
+	if c.port != 0 {
+		port = c.port
+	}
+	if c.proto != "" {
+		proto = c.proto
+	}
+	if proto == "" {
+		proto = "udp"
+	}
 	for i := range c.remote {
 		if c.remote[i].ServerPort == 0 {
-			c.remote[i].ServerPort = c.port
+			c.remote[i].ServerPort = port
 		}
 		if c.remote[i].Network == "" {
-			c.remote[i].Network = c.proto
+			c.remote[i].Network = proto
 		}
 	}
 	return c.remote
