@@ -281,6 +281,17 @@ func TestOpenVPNConnectionBlocks(t *testing.T) {
 	require.Equal(t, "b.example.com", opts.Servers[1].Server)
 	require.EqualValues(t, 1196, opts.Servers[1].ServerPort)
 	require.Equal(t, "alice", opts.Username, "the blocks after it are still read")
+
+	// spaces around the tag's name, as any other block's tag may have
+	padded := head + "< connection >\nremote a.example.com 1195 tcp\n</ connection >\nport 8443\n<connection >\nremote b.example.com\n</connection>\n" + tail
+	endpoint, err = ParseOVPN(padded, "", "", "")
+	require.NoError(t, err)
+	opts = hOpenVPN(t, endpoint)
+	require.Len(t, opts.Servers, 2)
+	require.Equal(t, "a.example.com", opts.Servers[0].Server)
+	require.EqualValues(t, 1195, opts.Servers[0].ServerPort)
+	require.Equal(t, "tcp", opts.Servers[0].Network)
+	require.EqualValues(t, 8443, opts.Servers[1].ServerPort, "the port after the first block is the profile's")
 }
 
 // A profile that logs in with a username and password may still carry a <cert> without its

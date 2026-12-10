@@ -419,13 +419,20 @@ func ParseOVPN(profile, name, username, password string) (*T.Endpoint, error) {
 }
 
 // ovpnConnectionTag reports whether line opens or closes a <connection> block; a comment may
-// follow the tag.
+// follow the tag, and spaces may pad its name ("<connection >"), as in any other block's tag.
 func ovpnConnectionTag(line string) (opened, closed bool) {
 	tag := strings.ToLower(line)
 	if i := strings.IndexAny(tag, "#;"); i >= 0 {
 		tag = strings.TrimSpace(tag[:i])
 	}
-	return tag == "<connection>", tag == "</connection>"
+	if !strings.HasPrefix(tag, "<") || !strings.HasSuffix(tag, ">") {
+		return false, false
+	}
+	name := strings.TrimSpace(tag[1 : len(tag)-1])
+	if rest, isEnd := strings.CutPrefix(name, "/"); isEnd {
+		return false, strings.TrimSpace(rest) == "connection"
+	}
+	return name == "connection", false
 }
 
 // ovpnInlineTag reports whether a file argument stands for an inline block: [inline], or
