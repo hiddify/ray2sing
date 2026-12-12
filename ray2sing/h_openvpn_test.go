@@ -377,3 +377,72 @@ func TestOpenVPNCertificateWithoutKey(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, hOpenVPN(t, endpoint).TLS.ClientCertificate)
 }
+
+// With <connection> blocks, OpenVPN connects to their servers only; a remote outside them is not used.
+func TestOpenVPNConnectionBlocksOverrideRemote(t *testing.T) {
+	profile := strings.Replace(hOVPNProfile, "auth-user-pass\n", "auth-user-pass\n<connection>\nremote a.example.com 1195\n</connection>\n", 1)
+	endpoint, err := ParseOVPN(profile, "", "", "")
+	require.NoError(t, err)
+	opts := hOpenVPN(t, endpoint)
+	require.Empty(t, opts.Servers)
+	require.Equal(t, "a.example.com", opts.Server)
+	require.EqualValues(t, 1195, opts.ServerPort)
+}
+
+// A certificate the management interface holds is not a leftover beside an inline key.
+func TestOpenVPNManagementExternalCert(t *testing.T) {
+	noCert := strings.Replace(hOVPNProfile, "<cert>\n-----BEGIN CERTIFICATE-----\nMIIBsTCCAVegAwIBAgIUQ2xpZW50X2NlcnRpZmljYXRlX2Zvcl90ZXN0czAKBggq\n-----END CERTIFICATE-----\n</cert>\n", "", 1)
+	require.NotEqual(t, hOVPNProfile, noCert)
+	endpoint, err := ParseOVPN(noCert, "", "", "")
+	require.NoError(t, err)
+	require.Empty(t, hOpenVPN(t, endpoint).TLS.ClientKey, "a key without its certificate is a leftover")
+
+	endpoint, err = ParseOVPN(strings.Replace(noCert, "auth-user-pass\n", "auth-user-pass\nmanagement-external-cert macosx\n", 1), "", "", "")
+	require.NoError(t, err)
+	require.Len(t, hOpenVPN(t, endpoint).TLS.ClientKey, 3)
+}
+
+// An end tag after content that is not ASCII (or not UTF-8) still cuts the content where it starts.
+func TestOpenVPNBlockEndAfterNonASCII(t *testing.T) {
+	for _, password := range []string{"p\xe4\xe4\xe4ss", strings.Repeat("\xe4", 40), "İİİ"} {
+		profile := strings.Replace(hOVPNProfile, "secret\n</auth-user-pass>\n", password+"</auth-user-pass>\n", 1)
+		endpoint, err := ParseOVPN(profile, "", "", "")
+		require.NoError(t, err)
+		require.Equal(t, password, hOpenVPN(t, endpoint).Password)
+	}
+}
+
+// A <ca> tag padded or in capitals is read, so it marks a profile that mentions a link as one too.
+func TestOpenVPNProfileDetectionPaddedCA(t *testing.T) {
+	profile := "# see https://example.com\n" + strings.Replace(strings.Replace(hOVPNProfile, "<ca>\n", "< CA >\n", 1), "remote-cert-tls server\n", "", 1)
+	require.True(t, isOpenVPNProfile(profile))
+}
+
+// A <connection> block is one server: OpenVPN keeps the last remote of a block.
+func TestOpenVPNConnectionBlockLastRemote(t *testing.T) {
+	head, tail, _ := strings.Cut(hOVPNProfile, "remote vpn.example.com 1194\n")
+	profile := head + "<connection>\nremote a.example.com 1195\nremote b.example.com 1196\n</connection>\n" + tail
+	endpoint, err := ParseOVPN(profile, "", "", "")
+	require.NoError(t, err)
+	opts := hOpenVPN(t, endpoint)
+	require.Empty(t, opts.Servers)
+	require.Equal(t, "b.example.com", opts.Server)
+	require.EqualValues(t, 1196, opts.ServerPort)
+}
+
+// A fragment a udp <connection> block sets does not reach a tcp block's server, which the
+// endpoint would refuse; a fragment the profile sets for all of them is kept.
+func TestOpenVPNConnectionBlockFragment(t *testing.T) {
+	head, tail, _ := strings.Cut(hOVPNProfile, "remote vpn.example.com 1194\n")
+	blocks := "<connection>\nremote a.example.com 1194 udp\nfragment 1300\n</connection>\n<connection>\nremote b.example.com 443 tcp\n</connection>\n"
+	endpoint, err := ParseOVPN(head+blocks+tail, "", "", "")
+	require.NoError(t, err)
+	opts := hOpenVPN(t, endpoint)
+	require.Len(t, opts.Servers, 2)
+	require.Zero(t, opts.Fragment)
+
+	udpOnly := "<connection>\nremote a.example.com 1194 udp\nfragment 1300\n</connection>\n"
+	endpoint, err = ParseOVPN(head+udpOnly+tail, "", "", "")
+	require.NoError(t, err)
+	require.EqualValues(t, 1300, hOpenVPN(t, endpoint).Fragment)
+}

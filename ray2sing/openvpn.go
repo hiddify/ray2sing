@@ -24,11 +24,15 @@ import (
 // a <peer-fingerprint> block) may stand for <ca>.
 
 // ovpnDirective matches a line that only an OpenVPN profile has.
-var ovpnDirective = regexp.MustCompile(`(?m)^[ \t]*(remote[ \t]+\S|<ca>|<tls-crypt|<tls-auth|dev[ \t]+tun|dev[ \t]+tap|auth-user-pass\b|remote-cert-tls\b)`)
+var ovpnDirective = regexp.MustCompile(`(?m)^[ \t]*(remote[ \t]+\S|<[ \t]*(?i:ca)[ \t]*>|<tls-crypt|<tls-auth|dev[ \t]+tun|dev[ \t]+tap|auth-user-pass\b|remote-cert-tls\b)`)
+
+// ovpnCATag matches the tag that opens a <ca> block, its name padded or in any case as the
+// parser reads it ("< ca >", "<CA>").
+var ovpnCATag = regexp.MustCompile(`<[ \t]*(?i:ca)[ \t]*>`)
 
 // isOpenVPNProfile reports whether text is a .ovpn file: a remote, and one more of its own lines.
 func isOpenVPNProfile(text string) bool {
-	if strings.Contains(text, "://") && !strings.Contains(text, "<ca>") {
+	if strings.Contains(text, "://") && !ovpnCATag.MatchString(text) {
 		return false
 	}
 	matches := ovpnDirective.FindAllString(text, -1)
@@ -96,8 +100,12 @@ func ParseOVPN(profile, name, username, password string) (*T.Endpoint, error) {
 		fingerprints  []string
 		// connection is the <connection> block being read, nil outside one
 		connection *ovpnConnection
+		// blockRemotes are the servers of the <connection> blocks read so far
+		blockRemotes []T.OpenVPNRemoteOptions
 		// certFile, keyFile: the client's certificate or key is in a file beside the profile
 		certFile, keyFile bool
+		// blockFragment, profileFragment: a fragment set inside a <connection> block, or outside one
+		blockFragment, profileFragment bool
 	)
 	// blockLine adds a line to the open inline block, closing it at its end tag, which some
 	// profiles put right after the content ("-----END PRIVATE KEY-----</key>").
@@ -129,12 +137,12 @@ func ParseOVPN(profile, name, username, password string) (*T.Endpoint, error) {
 		if opened, closed := ovpnConnectionTag(line); opened {
 			if connection != nil {
 				// the block before it was never closed: keep its servers
-				remotes = append(remotes, connection.remotes(port, proto)...)
+				blockRemotes = append(blockRemotes, connection.remotes(port, proto)...)
 			}
 			connection = &ovpnConnection{}
 			continue
 		} else if closed && connection != nil {
-			remotes = append(remotes, connection.remotes(port, proto)...)
+			blockRemotes = append(blockRemotes, connection.remotes(port, proto)...)
 			connection = nil
 			continue
 		}
@@ -167,7 +175,8 @@ func ParseOVPN(profile, name, username, password string) (*T.Endpoint, error) {
 			remote.ServerPort = ovpnPort(arg(1))
 			remote.Network = ovpnNetwork(arg(2))
 			if connection != nil {
-				connection.remote = append(connection.remote, remote)
+				// a block is one server: as in OpenVPN, its last remote is the one used
+				connection.remote = []T.OpenVPNRemoteOptions{remote}
 			} else {
 				remotes = append(remotes, remote)
 			}
@@ -222,13 +231,14 @@ func ParseOVPN(profile, name, username, password string) (*T.Endpoint, error) {
 		case "secret": // secret [file] [direction]
 			hasSecret = true
 			secretDir = ovpnLastDirection(args)
-		case "cert", "key", "pkcs12", "cryptoapicert", "pkcs11-id", "management-external-key":
-			// in a file beside the profile, a token or a certificate store, none of which is
-			// read; the half is not a leftover then
+		case "cert", "key", "pkcs12", "cryptoapicert", "pkcs11-id", "management-external-key", "management-external-cert":
+			// in a file beside the profile, a token, a certificate store or the management
+			// interface, none of which is read; the half is not a leftover then
 			keyOnly := directive == "key" || directive == "management-external-key"
-			if directive == "management-external-key" || (arg(0) != "" && !ovpnInlineTag(arg(0))) {
+			certOnly := directive == "cert" || directive == "management-external-cert"
+			if strings.HasPrefix(directive, "management-external-") || (arg(0) != "" && !ovpnInlineTag(arg(0))) {
 				certFile = certFile || !keyOnly
-				keyFile = keyFile || directive != "cert"
+				keyFile = keyFile || !certOnly
 			}
 		case "remote-cert-tls":
 			tls.RemoteCertificateTLS = arg(0)
@@ -274,6 +284,11 @@ func ParseOVPN(profile, name, username, password string) (*T.Endpoint, error) {
 		case "fragment":
 			if v, err := strconv.Atoi(arg(0)); err == nil {
 				opts.Fragment = uint32(v)
+				if connection != nil {
+					blockFragment = true
+				} else {
+					profileFragment = true
+				}
 			}
 		case "ping":
 			opts.PingInterval = ovpnSeconds(arg(0))
@@ -327,7 +342,12 @@ func ParseOVPN(profile, name, username, password string) (*T.Endpoint, error) {
 	}
 	if connection != nil {
 		// a <connection> the file never closes: keep its servers
-		remotes = append(remotes, connection.remotes(port, proto)...)
+		blockRemotes = append(blockRemotes, connection.remotes(port, proto)...)
+	}
+	if len(blockRemotes) > 0 {
+		// as in OpenVPN, the <connection> blocks are then the servers; a remote outside them
+		// is not used
+		remotes = blockRemotes
 	}
 	if len(remotes) == 0 {
 		return nil, fmt.Errorf("ovpn: no remote server")
@@ -338,6 +358,12 @@ func ParseOVPN(profile, name, username, password string) (*T.Endpoint, error) {
 		}
 		if remotes[i].Network == "" {
 			remotes[i].Network = proto
+		}
+		if blockFragment && !profileFragment && strings.HasPrefix(remotes[i].Network, "tcp") {
+			// fragment is udp only, and a <connection> block sets it for its own server; the
+			// endpoint has one for all of them, so a udp block's fragment must not reach a tcp
+			// server, which the endpoint refuses
+			opts.Fragment = 0
 		}
 	}
 	if len(remotes) == 1 {
@@ -437,16 +463,16 @@ func ovpnConnectionTag(line string) (opened, closed bool) {
 }
 
 // ovpnBlockEnd is where the end tag of the inline block name starts in line, -1 when line has
-// none; spaces may pad the tag's name ("</ ca >"), as in the tag that opens the block.
+// none; spaces may pad the tag's name ("</ ca >"), as in the tag that opens the block. It
+// compares without lowering line, whose byte offsets lowering may shift (non-ASCII, invalid UTF-8).
 func ovpnBlockEnd(line, name string) int {
-	lower := strings.ToLower(line)
 	for from := 0; ; {
-		start := strings.Index(lower[from:], "</")
+		start := strings.Index(line[from:], "</")
 		if start < 0 {
 			return -1
 		}
 		start += from
-		if end := strings.Index(lower[start:], ">"); end >= 0 && strings.TrimSpace(lower[start+2:start+end]) == name {
+		if end := strings.IndexByte(line[start:], '>'); end >= 0 && strings.EqualFold(strings.TrimSpace(line[start+2:start+end]), name) {
 			return start
 		}
 		from = start + 2
