@@ -43,7 +43,9 @@ import (
 //	  - transport: h3 or h2; missing, HTTP/3 falling back to HTTP/2. mtu. keepalive: seconds
 //	    between keepalives. sni.
 //	  - insecure: on unless 0, as in MahsaNG. pin (or pinnedPeerPublicKeySha256): SHA-256 of the
-//	    endpoint's key, verified instead of the edge's key. ech (or echConfigList): an ECH config.
+//	    endpoint's key, verified instead of the edge's key. ech (or echConfigList, ech_config): an
+//	    ECH config (base64 or PEM; 1 fetches it by DNS, 0 is off), and ech_query_server_name (the
+//	    domain to fetch it for, by default cloudflare-ech.com).
 //	  - packets, with length and interval: Xray's fragment; the ClientHello is split (HTTP/2).
 //	  - the scanner parameters of warp://.
 //	  - remoteDNS, domainStrategy, fm and wnoise, wnoisecount, wnoisedelay, wpayloadsize have no
@@ -164,9 +166,8 @@ func MasqueSingbox(link string) (*T.Outbound, error) {
 	if pins := splitList(param("pin", "pinned_peer_public_key_sha256", "certificate_public_key_sha256")); len(pins) > 0 {
 		options.MASQUEOutboundTLSOptions.CertificatePublicKeySHA256 = pins
 	}
-	if ech := strings.ReplaceAll(param("ech", "ech_config_list"), " ", "+"); ech != "" { // a "+" of base64 read as a space
-		options.MASQUEOutboundTLSOptions.ECH = &T.OutboundECHOptions{Enabled: true, Config: []string{ech}}
-	}
+	// the core reads an ECH config only as PEM; getECHOptions wraps the link's base64
+	options.MASQUEOutboundTLSOptions.ECH = warpECHOptions(linkECHOptions(param("ech", "ech_config", "ech_config_list"), param("ech_query_server_name")))
 	if param("packets") != "" { // Xray's fragment
 		options.MASQUEOutboundTLSOptions.Fragment = true
 	}

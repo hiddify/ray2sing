@@ -75,7 +75,7 @@ func getTLSOptions(decoded map[string]string) T.OutboundTLSOptionsContainer {
 	serverName := getTLSServerName(decoded)
 
 	var ECHOpts *option.OutboundECHOptions
-	if valECH, hasECH := decoded["ech"]; hasECH {
+	if valECH, hasECH := decoded["ech"]; hasECH && toBool(strings.TrimSpace(valECH), true) { // ech=0 or false: off
 		ECHOpts = getECHOptions(valECH)
 	}
 
@@ -639,6 +639,21 @@ func getOneOfN(dic map[string]string, defaultval string, headers ...string) stri
 		}
 	}
 	return defaultval
+}
+
+// linkECHOptions reads ECH from a link's ech value and its ech_query_server_name: nil when both are
+// missing or ech is off ("0", "false"), otherwise getECHOptions of the value, with the domain to
+// query for the config when one is given.
+func linkECHOptions(value string, queryServerName string) *option.OutboundECHOptions {
+	value, queryServerName = strings.TrimSpace(value), strings.TrimSpace(queryServerName)
+	if !toBool(value, true) || (value == "" && queryServerName == "") {
+		return nil
+	}
+	options := getECHOptions(value)
+	if queryServerName != "" {
+		options.QueryServerName = queryServerName
+	}
+	return options
 }
 
 // getECHOptions reads a link's ech=, Xray's echConfigList: a base64 ECHConfigList (or its PEM), or a DNS server to
