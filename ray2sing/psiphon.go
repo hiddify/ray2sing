@@ -18,6 +18,11 @@ func PsiphonSingbox(url string) (*T.Outbound, error) {
 		RemoteServerListSignaturePublicKey: getOneOfN(u.Params, "", "remote_server_list_signature_public_key"),
 		Scanner:                            psiphonScanner(u.Params),
 	}
+	opts.PsiphonModeOptions = T.PsiphonModeOptions{
+		ProtocolMode:                 getOneOfN(u.Params, "", "protocol_mode", "mode"),
+		InproxyPersonalCompartmentID: getOneOfN(u.Params, "", "inproxy_personal_compartment_id", "compartment_id", "conduit"),
+		ObfuscatedServerListRootURL:  getOneOfN(u.Params, "", "obfuscated_server_list_root_url", "osl_root_url"),
+	}
 	out := &T.Outbound{
 		Type:    C.TypePsiphon,
 		Tag:     u.Name,

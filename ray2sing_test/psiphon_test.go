@@ -49,3 +49,37 @@ func TestPsiphonScanner(t *testing.T) {
 	`
 	ray2sing.CheckUrlAndJson(url, expectedJSON, t)
 }
+
+// A psiphon:// link shares the protocol mode, a personal Conduit and the OSL root.
+func TestPsiphonProtocolMode(t *testing.T) {
+	url := "psiphon://auto?protocol_mode=cdn&osl_root_url=https%3A%2F%2Fexample.com%2Fosl%2F#psiphon"
+	expectedJSON := `
+	{
+		"outbounds": [
+		  {
+			"type": "psiphon",
+			"tag": "psiphon § 0",
+			"protocol_mode": "cdn",
+			"obfuscated_server_list_root_url": "https://example.com/osl/"
+		  }
+		]
+	  }
+	`
+	ray2sing.CheckUrlAndJson(url, expectedJSON, t)
+}
+
+func TestPsiphonConduit(t *testing.T) {
+	url := "psiphon://auto?conduit=my-compartment#psiphon"
+	expectedJSON := `
+	{
+		"outbounds": [
+		  {
+			"type": "psiphon",
+			"tag": "psiphon § 0",
+			"inproxy_personal_compartment_id": "my-compartment"
+		  }
+		]
+	  }
+	`
+	ray2sing.CheckUrlAndJson(url, expectedJSON, t)
+}

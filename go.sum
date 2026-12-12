@@ -14,8 +14,6 @@ github.com/AndreasBriese/bbloom v0.0.0-20190825152654-46b345b51c96/go.mod h1:bOv
 github.com/BurntSushi/toml v0.3.1/go.mod h1:xHWCNGjB5oqiDr8zfno3MHue2Ht5sIBksp03qcyfWMU=
 github.com/BurntSushi/toml v1.4.1-0.20240526193622-a339e1f7089c h1:pxW6RcqyfI9/kWtOwnv/G+AzdKuy2ZrqINhenH4HyNs=
 github.com/BurntSushi/toml v1.4.1-0.20240526193622-a339e1f7089c/go.mod h1:ukJfTF/6rtPPRCnwkur4qwRxa8vTRFBF0uk2lLoLwho=
-github.com/CluvexStudio/psiphon-tunnel-core v0.0.0-20260828000332-83aa73b9b982 h1:EzNA4vKBLtwo+zmmEPL5locwkqtgEHfQ78ydP63Tskw=
-github.com/CluvexStudio/psiphon-tunnel-core v0.0.0-20260828000332-83aa73b9b982/go.mod h1:Y8jf6uTdZx3dpcnQlUmbzRduJ1BaGxB65Ab1Gmv5mg4=
 github.com/Jigsaw-Code/outline-sdk v0.0.20 h1:4ep7MK9lFmcyPIRIbn4xrP1VKdJNsqR6+iJEOHDKnNg=
 github.com/Jigsaw-Code/outline-sdk v0.0.20/go.mod h1:CFDKyGZA4zatKE4vMLe8TyQpZCyINOeRFbMAmYHxodw=
 github.com/Jigsaw-Code/outline-ss-server v1.8.0 h1:6h7CZsyl1vQLz3nvxmL9FbhDug4QxJ1YTxm534eye1E=
@@ -869,3 +867,5 @@ tailscale.com v1.58.2 h1:5trkhh/fpUn7f6TUcGUQYJ0GokdNNfNrjh9ONJhoc5A=
 tailscale.com v1.58.2/go.mod h1:faWR8XaXemnSKCDjHC7SAQzaagkUjA5x4jlLWiwxtuk=
 zombiezen.com/go/capnproto2 v2.18.2+incompatible h1:v3BD1zbruvffn7zjJUU5Pn8nZAB11bhZSQC4W+YnnKo=
 zombiezen.com/go/capnproto2 v2.18.2+incompatible/go.mod h1:XO5Pr2SbXgqZwn0m0Ru54QBqpOf4K5AYBO+8LAOBQEQ=
+github.com/hiddify/psiphon-tunnel-core v0.0.0-20261212233921-18492d8796ee h1:9smy1tiHW4VXbRDPjXnhCkOGTbfwx3RrlSOaUXIHcUo=
+github.com/hiddify/psiphon-tunnel-core v0.0.0-20261212233921-18492d8796ee/go.mod h1:gMD7bl8+uxnzCt1h995/7Wfj1edb4EiiTNNvEROZTxg=

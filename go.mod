@@ -303,7 +303,7 @@ replace github.com/Psiphon-Labs/quic-go => ../hiddify-sing-box/replace/psiphon-q
 
 replace github.com/Psiphon-Labs/psiphon-tls => ../hiddify-sing-box/replace/psiphon-tls
 
-replace github.com/Psiphon-Labs/psiphon-tunnel-core => github.com/CluvexStudio/psiphon-tunnel-core v0.0.0-20260828000332-83aa73b9b982
+replace github.com/Psiphon-Labs/psiphon-tunnel-core => github.com/hiddify/psiphon-tunnel-core v0.0.0-20261212233921-18492d8796ee
 
 replace github.com/sagernet/sing-vmess => github.com/starifly/sing-vmess v0.2.7-mod.9
 
