@@ -122,3 +122,77 @@ func TestAetherRefused(t *testing.T) {
 		}
 	}
 }
+
+// Aether 2.5's sni takes a list, auto, none and *.domain names: the first name is the server name,
+// the others are searched after it, none sends no name (and keeps fragment off), and auto (or no
+// sni) is Aether's own list. Before, the value was copied as one literal server name.
+func TestAetherSNIList(t *testing.T) {
+	options := parseAether(t, "aether://162.159.198.2:443?protocol=masque&transport=h2&sni=a.example.com,*.b.example.com#list\n"+
+		"aether://162.159.198.2:443?protocol=masque&transport=h2&sni=none,a.example.com&fragment=1#none\n"+
+		"aether://162.159.198.2:443?protocol=masque&sni=auto#auto")
+	list, none, auto := warpOf(t, options.Endpoints[0]), warpOf(t, options.Endpoints[1]), warpOf(t, options.Endpoints[2])
+	if list.MASQUE.ServerName != "a.example.com" || len(list.MASQUE.ServerNames) != 1 || list.MASQUE.ServerNames[0] != "*.b.example.com" ||
+		list.MASQUE.TLS.DisableSNI {
+		t.Fatalf("list %+v", list.MASQUE)
+	}
+	if !none.MASQUE.TLS.DisableSNI || none.MASQUE.ServerName != "" || len(none.MASQUE.ServerNames) != 1 || none.MASQUE.TLS.Fragment {
+		t.Fatalf("none %+v", none.MASQUE)
+	}
+	if auto.MASQUE.ServerName != "www.cloudflare.com" || len(auto.MASQUE.ServerNames) != 7 {
+		t.Fatalf("auto %+v", auto.MASQUE)
+	}
+}
+
+// An aether:// MASQUE hop sends Aether's opener ahead of HTTP/3 and checks that data flows, as
+// Aether does by default; HTTP/2 has no opener.
+func TestAetherOpenerAndDataCheck(t *testing.T) {
+	options := parseAether(t, "aether://?protocol=masque#h3\n"+
+		"aether://?protocol=masque&transport=h2&opener=off&data_check=0#h2\n"+
+		"aether://?protocol=masque&opener=stun#stun")
+	h3, h2, stun := warpOf(t, options.Endpoints[0]), warpOf(t, options.Endpoints[1]), warpOf(t, options.Endpoints[2])
+	if h3.MASQUE.Opener != "auto" || h3.MASQUE.DataCheck == nil || !h3.MASQUE.DataCheck.Enabled {
+		t.Fatalf("h3 %+v", h3.MASQUE)
+	}
+	if h2.MASQUE.Opener != "" || h2.MASQUE.DataCheck != nil {
+		t.Fatalf("h2 %+v", h2.MASQUE)
+	}
+	if stun.MASQUE.Opener != "stun" {
+		t.Fatalf("stun %+v", stun.MASQUE)
+	}
+}
+
+// scan=stealth is the scanner's stealth mode; MASQUE over IPv6 keeps the endpoint's own IPv6
+// ranges, where before HTTP/3 got the HTTP/2 /64, in which only ::1 and ::2 answer QUIC.
+func TestAetherStealthAndIPv6Ranges(t *testing.T) {
+	options := parseAether(t, "aether://?protocol=masque&scan=stealth&ip=v6#m\n"+
+		"aether://?protocol=wg&ip=v6#w")
+	masque, wg := warpOf(t, options.Endpoints[0]), warpOf(t, options.Endpoints[1])
+	if masque.Scanner.Mode != T.WARPScanModeStealth || len(masque.Scanner.CIDRs) != 0 || !masque.MASQUE.UseIPv6 {
+		t.Fatalf("masque %+v", masque.Scanner)
+	}
+	if len(wg.Scanner.CIDRs) != 2 {
+		t.Fatalf("wg %+v", wg.Scanner)
+	}
+}
+
+// wg-over-masque dials its WireGuard hop through a public NAT64, as Aether's gool does (nat64=auto
+// by default); nat64=off turns it off and a country list keeps to those NAT64s.
+func TestAetherWgOverMasqueNAT64(t *testing.T) {
+	options := parseAether(t, "aether://?protocol=wg-over-masque&outer=1.1.1.1%3A443#a\n"+
+		"aether://?protocol=wg-over-masque&nat64=off#b\n"+
+		"aether://?protocol=wg-over-masque&nat64=NL,GB#c\n"+
+		"aether://?protocol=wg#d")
+	auto, off, countries, plain := warpOf(t, options.Endpoints[1]), warpOf(t, options.Endpoints[3]), warpOf(t, options.Endpoints[5]), warpOf(t, options.Endpoints[6])
+	if auto.NAT64 == nil || auto.NAT64.Mode != "auto" {
+		t.Fatalf("auto %+v", auto.NAT64)
+	}
+	if off.NAT64 != nil {
+		t.Fatalf("off %+v", off.NAT64)
+	}
+	if countries.NAT64 == nil || countries.NAT64.Mode != "only" || len(countries.NAT64.Countries) != 2 {
+		t.Fatalf("countries %+v", countries.NAT64)
+	}
+	if plain.NAT64 != nil {
+		t.Fatalf("wg %+v", plain.NAT64)
+	}
+}

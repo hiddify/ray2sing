@@ -28,14 +28,21 @@ import (
 //   - AmneziaWG: jc, jmin, jmax, s1-s4, h1-h4, i1-i5, and header_protection_key,
 //     content_padding_addition, rekey_after_time, rekey_timeout, reject_after_time,
 //     keepalive_timeout, max_handshake_attempts, random_trailers, disable_cookies, ip, id, ib.
-//   - MASQUE: vhttp (h3, h2, auto), masque_sni, masque_insecure, masque_ipv6,
+//   - MASQUE: vhttp (h3, h2, auto), masque_sni (a name, or a comma separated list tried in
+//     turn; "*.domain" for a random label each connect, "none" for no server name, "auto" for
+//     the endpoint's), masque_sni_labels, opener (off, stun, quic-v2, auto), opener_wait,
+//     opener_refresh, refused_retries (0 for none), data_check, masque_insecure, masque_ipv6,
 //     udp_keepalive_period, udp_initial_packet_size, reconnect_delay, fragment,
 //     fragment_fallback_delay, record_fragment, cipher_suites, curve_preferences, kernel_tx,
 //     kernel_rx.
 //   - scanner: scanner and search_noise (both on unless set to 0 or false, and off behind a
 //     detour), scan_ports, scan_cidrs, max_rtt, scan_timeout, scan_count, scan_concurrency,
+//     scan_mode (stealth), port_order (random, given, alternate-first), probe_interval,
+//     probe_jitter, scan_enough, scan_exclude (ip or ip:port, comma separated),
 //     noise_presets; the search (see edgeSearchOptions): search_timeout, deep_concurrency,
 //     block_bits_ipv4, block_bits_ipv6.
+//   - WireGuard behind a detour: nat64 (off, auto, only, or countries and /96 prefixes),
+//     keepalive (seconds), peer_outside_ranges (last, first).
 //   - mtu (1280), workers, udp_timeout, license, recreate.
 //
 // A server of auto, default, random, auto4 or auto6 leaves the choice to the endpoint. Durations
@@ -124,7 +131,8 @@ func WarpSingbox(url string) (*T.Endpoint, error) {
 
 	var masque *T.WARPMASQUEOptions
 	if has("vhttp", "masque_sni", "masque_insecure", "masque_ipv6", "udp_keepalive_period", "udp_initial_packet_size", "reconnect_delay",
-		"fragment", "fragment_fallback_delay", "record_fragment", "cipher_suites", "curve_preferences", "kernel_tx", "kernel_rx") {
+		"fragment", "fragment_fallback_delay", "record_fragment", "cipher_suites", "curve_preferences", "kernel_tx", "kernel_rx",
+		"masque_sni_labels", "opener", "opener_wait", "opener_refresh", "refused_retries", "data_check") {
 		masque = &T.WARPMASQUEOptions{
 			Enabled: true,
 			TLS: T.MASQUEOutboundTLSOptions{
@@ -141,7 +149,20 @@ func WarpSingbox(url string) (*T.Endpoint, error) {
 			UDPInitialPacketSize: uint16(getInt("udp_initial_packet_size")),
 			ReconnectDelay:       warpDuration(param("reconnect_delay")),
 			VHTTP:                param("vhttp"),
-			ServerName:           param("masque_sni"),
+		}
+		masqueServerNames(masque, param("masque_sni"))
+		masque.ServerNameLabels = splitList(param("masque_sni_labels"))
+		masque.Opener = strings.ToLower(param("opener"))
+		masque.OpenerWait = warpDuration(param("opener_wait"))
+		masque.OpenerRefresh = warpDuration(param("opener_refresh"))
+		if retries := param("refused_retries"); retries != "" {
+			// 0 in a link means none, where 0 in the options means the default
+			if masque.RefusedRetries = toInt(retries); masque.RefusedRetries == 0 {
+				masque.RefusedRetries = -1
+			}
+		}
+		if toBool(param("data_check"), false) {
+			masque.DataCheck = &T.MASQUEDataCheckOptions{Enabled: true}
 		}
 		if curves := param("curve_preferences"); curves != "" {
 			_ = json.Unmarshal(jsonStringList(curves), &masque.TLS.CurvePreferences)
@@ -157,6 +178,23 @@ func WarpSingbox(url string) (*T.Endpoint, error) {
 		Timeout:     warpDuration(param("scan_timeout")),
 
 		EdgeSearchOptions: edgeSearchOptions(param),
+
+		Mode:          T.WARPScanMode(strings.ToLower(param("scan_mode"))),
+		PortOrder:     T.WARPScanPortOrder(strings.ToLower(param("port_order", "scan_port_order"))),
+		ProbeInterval: warpDuration(param("probe_interval", "scan_probe_interval")),
+		ProbeJitter:   warpDuration(param("probe_jitter", "scan_probe_jitter")),
+		Enough:        getInt("scan_enough"),
+	}
+	if scanner.Mode.Check() != nil {
+		scanner.Mode = ""
+	}
+	if scanner.PortOrder.Check() != nil {
+		scanner.PortOrder = ""
+	}
+	for _, address := range splitList(param("scan_exclude", "exclude_addresses")) {
+		if _, _, err := T.WARPScanExclude(address).Parse(); err == nil {
+			scanner.ExcludeAddresses = append(scanner.ExcludeAddresses, T.WARPScanExclude(address))
+		}
 	}
 	for _, port := range splitList(param("scan_ports")) {
 		if value := toInt(port); value > 0 && value < 65536 {
@@ -190,6 +228,9 @@ func WarpSingbox(url string) (*T.Endpoint, error) {
 			License:  param("license"),
 			Recreate: toBool(param("recreate"), false),
 		},
+		PeerOutsideRanges:           strings.ToLower(param("peer_outside_ranges")),
+		NAT64:                       warpNAT64(param("nat64")),
+		PersistentKeepaliveInterval: uint16(getInt("keepalive")),
 	}
 	out := T.Endpoint{
 		Type:    C.TypeWARP,
@@ -243,6 +284,32 @@ func warpDuration(value string) badoption.Duration {
 	return badoption.Duration(duration)
 }
 
+// masqueServerNames reads masque_sni: one name, or a comma separated list whose first name is
+// server_name and the others server_names, searched in turn. "*.domain" gets a random label for
+// each connect. "none" in the list is a handshake without a server name, tried first (the
+// endpoint's server_name, which disable_sni keeps out of the ClientHello), the names after it;
+// "auto" or empty leaves the endpoint's own.
+func masqueServerNames(masque *T.WARPMASQUEOptions, value string) {
+	var names []string
+	for _, name := range splitList(value) {
+		switch {
+		case strings.EqualFold(name, "auto"):
+		case strings.EqualFold(name, "none"):
+			masque.TLS.DisableSNI = true
+		default:
+			names = append(names, name)
+		}
+	}
+	if masque.TLS.DisableSNI {
+		masque.ServerNames = names
+		return
+	}
+	if len(names) > 0 {
+		masque.ServerName = names[0]
+		masque.ServerNames = names[1:]
+	}
+}
+
 func splitList(value string) []string {
 	var list []string
 	for _, item := range strings.Split(value, ",") {
@@ -256,4 +323,24 @@ func splitList(value string) []string {
 func jsonStringList(value string) []byte {
 	content, _ := json.Marshal(splitList(value))
 	return content
+}
+
+// warpNAT64 reads nat64, Aether's --nat64: off (or empty), auto, only, or a comma separated list
+// of countries (NL, GB, FI, US) and NAT64 /96 prefixes, used alone.
+func warpNAT64(value string) *T.WARPNAT64Options {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "", "off", "0", "false":
+		return nil
+	case "auto", "only":
+		return &T.WARPNAT64Options{Mode: strings.ToLower(strings.TrimSpace(value))}
+	}
+	options := &T.WARPNAT64Options{Mode: "only"}
+	for _, item := range splitList(value) {
+		if strings.Contains(item, ":") {
+			options.Prefixes = append(options.Prefixes, item)
+		} else {
+			options.Countries = append(options.Countries, strings.ToUpper(item))
+		}
+	}
+	return options
 }

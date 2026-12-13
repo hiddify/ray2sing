@@ -32,7 +32,13 @@ import (
 //   - scan: turbo, balanced, thorough, verified (or stealth), ironclad; how far the scanner goes.
 //   - ip: v4 (the default), v6 or both; v6 scans Cloudflare's IPv6 ranges and dials MASQUE over IPv6.
 //   - noize: off turns noise off; the other profiles leave it to the endpoint's noise search.
-//   - sni (the MASQUE server name, www.cloudflare.com as Aether's default) and fragment=1.
+//   - sni: the MASQUE server name, a comma separated list tried in turn, "*.domain" for a random
+//     label, none for no name, or auto (Aether's list, www.cloudflare.com first); fragment=1.
+//   - opener (auto by default, stun, quic-v2, off) ahead of HTTP/3; data_check=0 skips the check
+//     that data flows through MASQUE.
+//   - nat64 (auto by default, off, countries or /96 prefixes): how wg-over-masque dials its
+//     WireGuard hop.
+//   - scan=stealth: the scanner's stealth mode.
 //   - psiphon (chain, reverse, only) with region, and tor (chain, reverse, only): chain carries
 //     Psiphon or Tor inside WARP, reverse dials WARP through it (MASQUE over HTTP/2 then, which
 //     needs a MASQUE protocol), only uses it alone. Tor runs without bridges.
@@ -47,6 +53,7 @@ type aetherHop struct {
 	masque   bool
 	endpoint string // host:port, or empty to scan for one or take the device's
 	scan     bool   // the hop the network sees, which the scanner looks for
+	nat64    bool   // a WireGuard hop inside MASQUE, which Aether dials through a public NAT64
 }
 
 // expandAetherLink turns an aether:// link into its chain of links. A link that cannot be
@@ -146,7 +153,7 @@ func aetherChain(link string) (string, error) {
 		}
 		hops = []aetherHop{{role: "inner-wg", endpoint: inner}, {role: "wg", endpoint: outer, scan: true}}
 	case "wg-over-masque":
-		hops = []aetherHop{{role: "inner-wg", endpoint: inner}, {role: "masque", masque: true, endpoint: outer, scan: true}}
+		hops = []aetherHop{{role: "inner-wg", endpoint: inner, nat64: true}, {role: "masque", masque: true, endpoint: outer, scan: true}}
 	case "mim", "masque-in-masque":
 		if aetherSameHost(outer, inner) {
 			inner = ""
@@ -168,11 +175,17 @@ func aetherChain(link string) (string, error) {
 		transport = "h2"
 	}
 	ipv6 := strings.ToLower(param("ip")) == "v6" || param("ip") == "6"
-	sni := param("sni")
-	if sni == "" {
-		sni = aetherMasqueSNI
+	sni := aetherSNI(param("sni"))
+	noSNI := strings.Contains(","+strings.ToLower(strings.ReplaceAll(sni, " ", ""))+",", ",none,")
+	opener := strings.ToLower(param("opener"))
+	if opener == "" {
+		opener = "auto" // Aether's default
 	}
 	noNoise := strings.ToLower(param("noize")) == "off"
+	nat64 := param("nat64")
+	if nat64 == "" {
+		nat64 = "auto" // Aether's default: a NAT64 abroad when one answers, else directly
+	}
 	identity := aetherIdentity(link)
 
 	links := append([]string{}, carriers.inside...)
@@ -185,13 +198,22 @@ func aetherChain(link string) (string, error) {
 			if ipv6 {
 				query.Set("masque_ipv6", "1")
 			}
-			if param("fragment") == "1" {
+			if param("fragment") == "1" && !noSNI { // the fragment splits the ClientHello at the server name
 				query.Set("fragment", "1")
+			}
+			if transport == "h3" {
+				query.Set("opener", opener)
+			}
+			if param("data_check") != "0" {
+				query.Set("data_check", "1") // Aether checks that data flows unless --no-data-check
 			}
 		} else {
 			query.Set("mode", "wg")
 			if noNoise {
 				query.Set("search_noise", "0")
+			}
+			if hop.nat64 && len(carriers.around) == 0 { // through Tor or Psiphon the exit is already abroad
+				query.Set("nat64", nat64)
 			}
 		}
 		if hop.scan && hop.endpoint == "" {
@@ -250,12 +272,14 @@ func aetherScanParams(query url.Values, mode string, ipv6, masque bool) {
 	case "ironclad":
 		query.Set("max_rtt", "2s")
 	}
-	if ipv6 {
-		if masque {
-			query.Set("scan_cidrs", "2606:4700:103::/64")
-		} else {
-			query.Set("scan_cidrs", "2606:4700:d0::/64,2606:4700:d1::/64")
-		}
+	if mode == "stealth" {
+		query.Set("scan_mode", "stealth") // few paced probes, the other HTTPS ports first
+	}
+	// MASQUE over IPv6 (masque_ipv6) scans only the IPv6 endpoints of its own ranges, those of
+	// the HTTP version: over QUIC only 2606:4700:103::1 and ::2 answer, so the whole /64 would
+	// hide them.
+	if ipv6 && !masque {
+		query.Set("scan_cidrs", "2606:4700:d0::/64,2606:4700:d1::/64")
 	}
 }
 
@@ -267,4 +291,19 @@ func aetherIdentity(link string) string {
 	}
 	sum := sha256.Sum256([]byte(strings.TrimSpace(link)))
 	return "aether-" + hex.EncodeToString(sum[:6])
+}
+
+// aetherSNIPool is Aether's auto list of MASQUE server names: www.cloudflare.com first, then
+// names of Cloudflare's own that its edge also answers.
+var aetherSNIPool = []string{aetherMasqueSNI, "cdnjs.cloudflare.com", "imagedelivery.net", "static.cloudflareinsights.com",
+	"developers.cloudflare.com", "blog.cloudflare.com", "speed.cloudflare.com", "dash.cloudflare.com"}
+
+// aetherSNI is the masque_sni of a link's sni: Aether's auto list when it is empty or auto,
+// otherwise the link's name or comma separated names ("*.domain" and none included) as they are.
+func aetherSNI(value string) string {
+	value = strings.TrimSpace(value)
+	if value == "" || strings.EqualFold(value, "auto") {
+		return strings.Join(aetherSNIPool, ",")
+	}
+	return value
 }
