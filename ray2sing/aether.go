@@ -36,8 +36,14 @@ import (
 //     label, none for no name, or auto (Aether's list, www.cloudflare.com first); fragment=1.
 //   - opener (auto by default, stun, quic-v2, off) ahead of HTTP/3; data_check=0 skips the check
 //     that data flows through MASQUE.
-//   - nat64 (auto by default, off, countries or /96 prefixes): how wg-over-masque dials its
-//     WireGuard hop.
+//   - nat64 (auto by default, off, countries such as GB or NL,GB, or /96 prefixes): how
+//     wg-over-masque dials its WireGuard hop, so the exit is in the NAT64's country (NL, GB, FI,
+//     US). mim takes it for its inner MASQUE hop only when it is named. With handshake_via the
+//     default is off: the exit is abroad already.
+//   - handshake_via (Aether's --handshake-via): a two-letter region such as DE (Psiphon there)
+//     or a socks5:// or http:// proxy. The outer MASQUE hop makes its HTTP/3 handshake through
+//     it, then moves to the direct line; the exit stays in the helper's country. HTTP/3 and IPv4
+//     only, with masque, wg-over-masque or mim.
 //   - scan=stealth: the scanner's stealth mode.
 //   - psiphon (chain, reverse, only) with region, and tor (chain, reverse, only): chain carries
 //     Psiphon or Tor inside WARP, reverse dials WARP through it (MASQUE over HTTP/2 then, which
@@ -165,7 +171,7 @@ func aetherChain(link string) (string, error) {
 		if aetherSameHost(outer, inner) {
 			inner = ""
 		}
-		hops = []aetherHop{{role: "inner-masque", masque: true, endpoint: inner}, {role: "masque", masque: true, endpoint: outer, scan: true}}
+		hops = []aetherHop{{role: "inner-masque", masque: true, endpoint: inner, nat64: true}, {role: "masque", masque: true, endpoint: outer, scan: true}}
 	default:
 		return "", fmt.Errorf("aether link %q: unknown protocol %q", name, protocol)
 	}
@@ -189,9 +195,22 @@ func aetherChain(link string) (string, error) {
 		opener = "auto" // Aether's default
 	}
 	noNoise := strings.ToLower(param("noize")) == "off"
+	handshakeVia := param("handshake_via")
+	if handshakeVia != "" {
+		if _, err := handshakeViaLink(handshakeVia, name); err != nil {
+			return "", fmt.Errorf("aether link %q: %w", name, err)
+		}
+		if !hops[len(hops)-1].masque {
+			return "", fmt.Errorf("aether link %q: handshake_via hands an HTTP/3 connection over, and protocol %s has none: use it with masque, wg-over-masque or mim", name, protocol)
+		}
+		if transport == "h2" || ipv6 {
+			return "", fmt.Errorf("aether link %q: handshake_via hands an HTTP/3 connection over to this line, so it works neither over h2 (nor around psiphon or tor) nor with ip=v6", name)
+		}
+	}
 	nat64 := param("nat64")
-	if nat64 == "" {
-		nat64 = "auto" // Aether's default: a NAT64 abroad when one answers, else directly
+	namedNAT64 := nat64 != ""
+	if nat64 == "" && handshakeVia == "" {
+		nat64 = "auto" // Aether's default: a NAT64 abroad when one answers, else directly; with handshake_via the exit is abroad already
 	}
 	identity := aetherIdentity(link)
 
@@ -214,12 +233,18 @@ func aetherChain(link string) (string, error) {
 			if param("data_check") != "0" {
 				query.Set("data_check", "1") // Aether checks that data flows unless --no-data-check
 			}
+			if hop.scan && handshakeVia != "" { // the outer hop moves, and the exit follows the helper
+				query.Set("handshake_via", handshakeVia)
+			}
+			if hop.nat64 && namedNAT64 && len(carriers.around) == 0 { // MASQUE in MASQUE, only when nat64 is named
+				query.Set("nat64", nat64)
+			}
 		} else {
 			query.Set("mode", "wg")
 			if noNoise {
 				query.Set("search_noise", "0")
 			}
-			if hop.nat64 && len(carriers.around) == 0 { // through Tor or Psiphon the exit is already abroad
+			if hop.nat64 && nat64 != "" && len(carriers.around) == 0 { // through Tor or Psiphon the exit is already abroad
 				query.Set("nat64", nat64)
 			}
 		}

@@ -196,3 +196,76 @@ func TestAetherWgOverMasqueNAT64(t *testing.T) {
 		t.Fatalf("wg %+v", plain.NAT64)
 	}
 }
+
+// MASQUE in MASQUE takes nat64 for its inner hop when the link names it (#235), and not by default.
+func TestAetherMimNAT64(t *testing.T) {
+	options := parseAether(t, "aether://?protocol=mim#a\n"+
+		"aether://?protocol=mim&nat64=GB#b")
+	plain, named := warpOf(t, options.Endpoints[1]), warpOf(t, options.Endpoints[3])
+	if plain.Mode != "masque" || plain.NAT64 != nil {
+		t.Fatalf("mim without nat64 %+v %+v", plain, plain.NAT64)
+	}
+	if named.Mode != "masque" || named.Detour == "" || named.NAT64 == nil || named.NAT64.Mode != "only" ||
+		len(named.NAT64.Countries) != 1 || named.NAT64.Countries[0] != "GB" {
+		t.Fatalf("mim nat64=GB %+v %+v", named, named.NAT64)
+	}
+	if outer := warpOf(t, options.Endpoints[2]); outer.NAT64 != nil {
+		t.Fatalf("outer hop %+v", outer.NAT64)
+	}
+}
+
+// handshake_via (Aether's --handshake-via): the outer MASQUE hop makes its handshake through a
+// hidden helper, Psiphon in the region or the proxy; gool's NAT64 is then off unless named.
+func TestAetherHandshakeVia(t *testing.T) {
+	options := parseAether(t, "aether://?protocol=masque&handshake_via=de#a\n"+
+		"aether://?protocol=wg-over-masque&handshake_via=socks5://10.0.0.1:1080#b")
+	if len(options.Outbounds) != 2 || len(options.Endpoints) != 3 {
+		t.Fatalf("outbounds %+v endpoints %+v", options.Outbounds, options.Endpoints)
+	}
+	psiphon, socks := options.Outbounds[0], options.Outbounds[1]
+	if psiphon.Type != C.TypePsiphon || !strings.Contains(psiphon.Tag, "§hide§") {
+		t.Fatalf("psiphon helper %+v", psiphon)
+	}
+	if region := psiphon.Options.(*T.PsiphonOutboundOptions).EgressRegion; region != "DE" {
+		t.Fatalf("psiphon region %q", region)
+	}
+	if socks.Type != C.TypeSOCKS || !strings.Contains(socks.Tag, "§hide§") {
+		t.Fatalf("socks helper %+v", socks)
+	}
+	masque := warpOf(t, options.Endpoints[0])
+	if masque.MASQUE.HandshakeDetour != psiphon.Tag || masque.Detour != "" {
+		t.Fatalf("masque %+v", masque.MASQUE)
+	}
+	outer, inner := warpOf(t, options.Endpoints[1]), warpOf(t, options.Endpoints[2])
+	if outer.MASQUE.HandshakeDetour != socks.Tag {
+		t.Fatalf("gool outer %+v", outer.MASQUE)
+	}
+	if inner.NAT64 != nil || inner.Mode != "wg" || inner.MASQUE != nil && inner.MASQUE.HandshakeDetour != "" {
+		t.Fatalf("gool inner %+v", inner)
+	}
+}
+
+func TestAetherHandshakeViaRefused(t *testing.T) {
+	for _, link := range []string{
+		"aether://?protocol=wg&handshake_via=DE#wg",
+		"aether://?protocol=masque&transport=h2&handshake_via=DE#h2",
+		"aether://?protocol=masque&ip=v6&handshake_via=DE#v6",
+		"aether://?protocol=masque&handshake_via=Germany#name",
+		"aether://?protocol=masque&handshake_via=ftp://1.2.3.4#ftp",
+	} {
+		if _, err := ray2sing.Ray2SingboxOptions(context.Background(), link, false); err == nil {
+			t.Errorf("%s: accepted", link)
+		}
+	}
+}
+
+// handshake_via on a warp:// link, as on the hop of an aether:// one.
+func TestWarpHandshakeVia(t *testing.T) {
+	options := parseAether(t, "warp://x@auto?mode=masque&vhttp=h3&handshake_via=http://user:pw@10.0.0.2:8080#w")
+	if len(options.Outbounds) != 1 || options.Outbounds[0].Type != C.TypeHTTP {
+		t.Fatalf("outbounds %+v", options.Outbounds)
+	}
+	if warp := warpOf(t, options.Endpoints[0]); warp.MASQUE.HandshakeDetour != options.Outbounds[0].Tag {
+		t.Fatalf("warp %+v", warp.MASQUE)
+	}
+}

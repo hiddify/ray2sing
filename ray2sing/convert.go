@@ -192,6 +192,20 @@ func GenerateConfigLite(input string, useXrayWhenPossible bool) (*option.Options
 				failures.add(chain, err, chain1, config)
 				continue
 			}
+			if via := linkHandshakeVia(chain); via != "" { // the helper of the handoff, see handshake_via.go
+				helper, err := handshakeHelper(via, outend)
+				if err != nil {
+					failures.add(chain, err, chain1, config)
+					continue
+				}
+				helper.Tag += " § " + strconv.Itoa(counter)
+				counter++
+				if err := setHandshakeDetour(outend, helper.Tag); err != nil {
+					failures.add(chain, err, chain1, config)
+					continue
+				}
+				outbounds = append(outbounds, *helper)
+			}
 
 			if carried, declared := ipv6Hint(chain); declared {
 				if declaredIPv6 == nil {

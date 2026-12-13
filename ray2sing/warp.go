@@ -41,8 +41,12 @@ import (
 //     probe_jitter, scan_enough, scan_exclude (ip or ip:port, comma separated),
 //     noise_presets; the search (see edgeSearchOptions): search_timeout, deep_concurrency,
 //     block_bits_ipv4, block_bits_ipv6.
-//   - WireGuard behind a detour: nat64 (off, auto, only, or countries and /96 prefixes),
-//     keepalive (seconds), peer_outside_ranges (last, first).
+//   - behind a detour: nat64 (off, auto, only, or countries and /96 prefixes) for the WireGuard
+//     peer and, in mode masque, the MASQUE peer (MASQUE in MASQUE); keepalive (seconds),
+//     peer_outside_ranges (last, first).
+//   - handshake_via: a region such as DE (Psiphon there) or a socks5:// or http:// proxy that
+//     the MASQUE tunnel's HTTP/3 handshake goes through before it moves to the direct line (see
+//     handshake_via.go); also on masque:// links.
 //   - mtu (1280), workers, udp_timeout, license, recreate.
 //
 // A server of auto, default, random, auto4 or auto6 leaves the choice to the endpoint. Durations
