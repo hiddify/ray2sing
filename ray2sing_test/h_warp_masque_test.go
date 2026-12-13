@@ -25,3 +25,22 @@ func TestWarpMASQUEAndScannerParams(t *testing.T) {
 		t.Fatalf("scanner %+v", scanner)
 	}
 }
+
+// A psiphon:// link's region is a country code in upper case or none (auto), which the outbound
+// would fail otherwise, and its mode is Aether's --psiphon-mode.
+func TestPsiphonRegionAndMode(t *testing.T) {
+	for link, want := range map[string][2]string{
+		"psiphon://?region=de&mode=CDN#a":                   {"DE", "cdn"},
+		"psiphon://?region=auto&mode=other#b":               {"", ""},
+		"psiphon://?egress_region=US&psiphon_mode=direct#c": {"US", "direct"},
+	} {
+		outbound, err := ray2sing.PsiphonSingbox(link)
+		if err != nil {
+			t.Fatal(err)
+		}
+		options := outbound.Options.(*T.PsiphonOutboundOptions)
+		if options.EgressRegion != want[0] || options.Mode != want[1] {
+			t.Fatalf("%s: %q %q", link, options.EgressRegion, options.Mode)
+		}
+	}
+}
