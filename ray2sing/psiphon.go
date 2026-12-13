@@ -39,7 +39,7 @@ func PsiphonSingbox(url string) (*T.Outbound, error) {
 // case, or empty for any (auto, all, any or nothing), which a region of another form would fail.
 func psiphonRegion(value string) string {
 	value = strings.ToUpper(strings.TrimSpace(value))
-	if len(value) != 2 {
+	if len(value) != 2 || value[0] < 'A' || value[0] > 'Z' || value[1] < 'A' || value[1] > 'Z' {
 		return ""
 	}
 	return value
