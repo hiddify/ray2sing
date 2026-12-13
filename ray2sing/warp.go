@@ -136,7 +136,7 @@ func WarpSingbox(url string) (*T.Endpoint, error) {
 	var masque *T.WARPMASQUEOptions
 	if has("vhttp", "masque_sni", "masque_insecure", "masque_ipv6", "udp_keepalive_period", "udp_initial_packet_size", "reconnect_delay",
 		"fragment", "fragment_fallback_delay", "record_fragment", "cipher_suites", "curve_preferences", "kernel_tx", "kernel_rx",
-		"masque_sni_labels", "opener", "opener_wait", "opener_refresh", "refused_retries", "data_check") {
+		"masque_sni_labels", "opener", "opener_wait", "opener_refresh", "refused_retries", "data_check", "handshake_via") {
 		masque = &T.WARPMASQUEOptions{
 			Enabled: true,
 			TLS: T.MASQUEOutboundTLSOptions{

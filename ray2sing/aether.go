@@ -206,6 +206,11 @@ func aetherChain(link string) (string, error) {
 		if transport == "h2" || ipv6 {
 			return "", fmt.Errorf("aether link %q: handshake_via hands an HTTP/3 connection over to this line, so it works neither over h2 (nor around psiphon or tor) nor with ip=v6", name)
 		}
+		// Psiphon runs once per process: the core keeps the link's own Psiphon, which goes through
+		// this tunnel, and the handshake would then go through the tunnel it opens
+		if psiphon != "" && !strings.Contains(handshakeVia, "://") {
+			return "", fmt.Errorf("aether link %q: handshake_via=%s is a Psiphon of its own, and psiphon runs once: use a socks5:// or http:// proxy with psiphon=chain", name, handshakeVia)
+		}
 	}
 	nat64 := param("nat64")
 	namedNAT64 := nat64 != ""

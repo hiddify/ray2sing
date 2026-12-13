@@ -268,4 +268,17 @@ func TestWarpHandshakeVia(t *testing.T) {
 	if warp := warpOf(t, options.Endpoints[0]); warp.MASQUE.HandshakeDetour != options.Outbounds[0].Tag {
 		t.Fatalf("warp %+v", warp.MASQUE)
 	}
+	// no other masque parameter: handshake_via alone brings the masque block
+	options = parseAether(t, "warp://x@auto?mode=masque&handshake_via=DE#w")
+	if warp := warpOf(t, options.Endpoints[0]); warp.MASQUE == nil || warp.MASQUE.HandshakeDetour != options.Outbounds[0].Tag {
+		t.Fatalf("warp without vhttp %+v", warp.MASQUE)
+	}
+	for _, link := range []string{
+		"warp://x@auto?mode=wg&vhttp=h3&handshake_via=DE#wg",
+		"aether://?protocol=masque&psiphon=chain&handshake_via=DE#psiphon",
+	} {
+		if _, err := ray2sing.Ray2SingboxOptions(context.Background(), link, false); err == nil {
+			t.Errorf("%s: accepted", link)
+		}
+	}
 }

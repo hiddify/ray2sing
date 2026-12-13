@@ -68,7 +68,7 @@ func linkHandshakeVia(link string) string {
 func setHandshakeDetour(outend *OutEnd, tag string) error {
 	if outend.endpoint != nil {
 		options, ok := outend.endpoint.Options.(*T.WARPEndpointOptions)
-		if !ok || options.MASQUE == nil || strings.EqualFold(options.MASQUE.VHTTP, "h2") || options.MASQUE.UseIPv6 {
+		if !ok || options.MASQUE == nil || options.Mode == "wg" || options.Mode == "awg" || strings.EqualFold(options.MASQUE.VHTTP, "h2") || options.MASQUE.UseIPv6 {
 			return fmt.Errorf("handshake_via hands an HTTP/3 connection over to this line: it needs MASQUE over HTTP/3 and IPv4")
 		}
 		options.MASQUE.HandshakeDetour = tag
