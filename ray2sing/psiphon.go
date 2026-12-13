@@ -15,7 +15,7 @@ func PsiphonSingbox(url string) (*T.Outbound, error) {
 	opts := T.PsiphonOutboundOptions{
 		// ServerOptions: u.GetServerOption(),
 		EgressRegion:                       psiphonRegion(getOneOfN(u.Params, "", "region", "egress_region")),
-		Mode:                               psiphonMode(getOneOfN(u.Params, "", "mode", "psiphon_mode")),
+		PsiphonModeOptions:                 T.PsiphonModeOptions{ProtocolMode: psiphonMode(getOneOfN(u.Params, "", "protocol_mode", "mode", "psiphon_mode"))},
 		RemoteServerListURL:                getOneOfN(u.Params, "", "remote_server_list_url"),
 		RemoteServerListDownloadFilename:   getOneOfN(u.Params, "", "remote_server_list_download_filename"),
 		RemoteServerListSignaturePublicKey: getOneOfN(u.Params, "", "remote_server_list_signature_public_key"),
@@ -45,11 +45,11 @@ func psiphonRegion(value string) string {
 	return value
 }
 
-// psiphonMode is a link's mode (Aether's --psiphon-mode): auto, cdn or direct; another value is
+// psiphonMode is a link's protocol mode (Aether's --psiphon-mode): auto, cdn, direct or inproxy; another value is
 // left out, as an unknown one would fail the config.
 func psiphonMode(value string) string {
 	switch value = strings.ToLower(strings.TrimSpace(value)); value {
-	case "auto", "cdn", "direct":
+	case "auto", "cdn", "direct", "inproxy":
 		return value
 	}
 	return ""

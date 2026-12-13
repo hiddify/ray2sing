@@ -39,8 +39,8 @@ func TestPsiphonRegionAndMode(t *testing.T) {
 			t.Fatal(err)
 		}
 		options := outbound.Options.(*T.PsiphonOutboundOptions)
-		if options.EgressRegion != want[0] || options.Mode != want[1] {
-			t.Fatalf("%s: %q %q", link, options.EgressRegion, options.Mode)
+		if options.EgressRegion != want[0] || options.ProtocolMode != want[1] {
+			t.Fatalf("%s: %q %q", link, options.EgressRegion, options.ProtocolMode)
 		}
 	}
 }
