@@ -42,6 +42,8 @@ import (
 //   - psiphon (chain, reverse, only) with region, and tor (chain, reverse, only): chain carries
 //     Psiphon or Tor inside WARP, reverse dials WARP through it (MASQUE over HTTP/2 then, which
 //     needs a MASQUE protocol), only uses it alone. Tor runs without bridges.
+//     psiphon_mode (auto, cdn, direct) and psiphon_cdn_sets, psiphon_cdn_ips, psiphon_cdn_sni
+//     (Aether's --psiphon-cdn-*) go to the Psiphon outbound.
 //
 // Aether's TLS fingerprint, ECH, DNS, exit country and Tor bridge settings have no counterpart in
 // the warp endpoint and are ignored.
@@ -107,6 +109,11 @@ func aetherChain(link string) (string, error) {
 		query := url.Values{}
 		if region := strings.ToUpper(param("region")); region != "" {
 			query.Set("region", region)
+		}
+		for from, to := range map[string]string{"psiphon_mode": "mode", "psiphon_cdn_sets": "scan_sets", "psiphon_cdn_ips": "scan_cidrs", "psiphon_cdn_sni": "scan_sni"} {
+			if value := param(from); value != "" {
+				query.Set(to, value)
+			}
 		}
 		psiphonLink := "psiphon://?" + query.Encode() + "#" + url.PathEscape(name)
 		switch psiphon {
