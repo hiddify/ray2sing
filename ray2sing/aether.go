@@ -29,7 +29,7 @@ import (
 // A hop without an endpoint is scanned for (the outer one) or takes its device's (the inner one).
 // Other parameters:
 //
-//   - scan: turbo, balanced, thorough, verified (or stealth), ironclad; how far the scanner goes.
+//   - scan: turbo, balanced, thorough, verified, stealth (see below), ironclad; how far the scanner goes.
 //   - ip: v4 (the default), v6 or both; v6 scans Cloudflare's IPv6 ranges and dials MASQUE over IPv6.
 //   - noize: off turns noise off; the other profiles leave it to the endpoint's noise search.
 //   - sni: the MASQUE server name, a comma separated list tried in turn, "*.domain" for a random

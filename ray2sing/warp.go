@@ -152,7 +152,10 @@ func WarpSingbox(url string) (*T.Endpoint, error) {
 		}
 		masqueServerNames(masque, param("masque_sni"))
 		masque.ServerNameLabels = splitList(param("masque_sni_labels"))
-		masque.Opener = strings.ToLower(param("opener"))
+		switch opener := strings.ToLower(strings.TrimSpace(param("opener"))); opener {
+		case "off", "stun", "quic-v2", "auto":
+			masque.Opener = opener
+		} // another value would fail the whole config: it is left out, as a bad scan_mode is
 		masque.OpenerWait = warpDuration(param("opener_wait"))
 		masque.OpenerRefresh = warpDuration(param("opener_refresh"))
 		if retries := param("refused_retries"); retries != "" {
