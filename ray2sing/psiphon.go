@@ -15,14 +15,13 @@ func PsiphonSingbox(url string) (*T.Outbound, error) {
 	opts := T.PsiphonOutboundOptions{
 		// ServerOptions: u.GetServerOption(),
 		EgressRegion:                       psiphonRegion(getOneOfN(u.Params, "", "region", "egress_region")),
-		PsiphonModeOptions:                 T.PsiphonModeOptions{ProtocolMode: psiphonMode(getOneOfN(u.Params, "", "protocol_mode", "mode", "psiphon_mode"))},
 		RemoteServerListURL:                getOneOfN(u.Params, "", "remote_server_list_url"),
 		RemoteServerListDownloadFilename:   getOneOfN(u.Params, "", "remote_server_list_download_filename"),
 		RemoteServerListSignaturePublicKey: getOneOfN(u.Params, "", "remote_server_list_signature_public_key"),
 		Scanner:                            psiphonScanner(u.Params),
 	}
 	opts.PsiphonModeOptions = T.PsiphonModeOptions{
-		ProtocolMode:                 getOneOfN(u.Params, "", "protocol_mode", "mode"),
+		ProtocolMode:                 psiphonMode(getOneOfN(u.Params, "", "protocol_mode", "mode", "psiphon_mode")),
 		InproxyPersonalCompartmentID: getOneOfN(u.Params, "", "inproxy_personal_compartment_id", "compartment_id", "conduit"),
 		ObfuscatedServerListRootURL:  getOneOfN(u.Params, "", "obfuscated_server_list_root_url", "osl_root_url"),
 	}
