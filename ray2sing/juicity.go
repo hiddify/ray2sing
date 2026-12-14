@@ -28,7 +28,7 @@ func JuicitySingbox(juicityURL string) (*T.Outbound, error) {
 		Insecure:   pinned == "" && (insecure == "1" || strings.EqualFold(insecure, "true")),
 		DisableSNI: getOneOfN(decoded, "", "nosni") != "",
 	}
-	if valECH := decoded["ech"]; valECH != "" && valECH != "0" {
+	if valECH := strings.TrimSpace(decoded["ech"]); valECH != "" && toBool(valECH, true) {
 		tlsOptions.ECH = getECHOptions(valECH)
 	}
 	if alpn := decoded["alpn"]; alpn != "" {

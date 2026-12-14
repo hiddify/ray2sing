@@ -34,7 +34,9 @@ import (
 //     opener_refresh, refused_retries (0 for none), data_check, masque_insecure, masque_ipv6,
 //     udp_keepalive_period, udp_initial_packet_size, reconnect_delay, fragment,
 //     fragment_fallback_delay, record_fragment, cipher_suites, curve_preferences, kernel_tx,
-//     kernel_rx.
+//     kernel_rx, ech (or ech_config, ech_config_list: a base64 ECHConfigList or its PEM, 1 to
+//     fetch it by DNS, 0 off), ech_query_server_name (the domain to fetch it for, by default
+//     cloudflare-ech.com).
 //   - scanner: scanner and search_noise (both on unless set to 0 or false, and off behind a
 //     detour), scan_ports, scan_cidrs, max_rtt, scan_timeout, scan_count, scan_concurrency,
 //     scan_mode (stealth), port_order (random, given, alternate-first), probe_interval,
@@ -134,8 +136,11 @@ func WarpSingbox(url string) (*T.Endpoint, error) {
 		}
 	}
 
+	// the core reads an ECH config only as PEM; getECHOptions wraps the link's base64
+	ech := warpECHOptions(linkECHOptions(param("ech", "ech_config", "ech_config_list"), param("ech_query_server_name")))
+
 	var masque *T.WARPMASQUEOptions
-	if has("vhttp", "masque_sni", "masque_insecure", "masque_ipv6", "udp_keepalive_period", "udp_initial_packet_size", "reconnect_delay",
+	if ech != nil || has("vhttp", "masque_sni", "masque_insecure", "masque_ipv6", "udp_keepalive_period", "udp_initial_packet_size", "reconnect_delay",
 		"fragment", "fragment_fallback_delay", "record_fragment", "cipher_suites", "curve_preferences", "kernel_tx", "kernel_rx",
 		"masque_sni_labels", "opener", "opener_wait", "opener_refresh", "refused_retries", "data_check", "handshake_via") {
 		masque = &T.WARPMASQUEOptions{
@@ -172,6 +177,9 @@ func WarpSingbox(url string) (*T.Endpoint, error) {
 		if toBool(param("data_check"), false) {
 			masque.DataCheck = &T.MASQUEDataCheckOptions{Enabled: true}
 		}
+		// WARP rejects ECH: the core falls back to the plain handshake once the endpoint refuses
+		// the config list.
+		masque.TLS.ECH = ech
 		if curves := param("curve_preferences"); curves != "" {
 			_ = json.Unmarshal(jsonStringList(curves), &masque.TLS.CurvePreferences)
 		}
@@ -275,6 +283,20 @@ func disableMasqueScanner(outbound *T.Outbound) {
 	if options, ok := outbound.Options.(*T.MASQUEOutboundOptions); ok && options.Scanner != nil {
 		options.Scanner.Enabled = false
 	}
+}
+
+// warpECHQueryServerName is the domain whose ECH config a WARP tunnel fetches when the link gives
+// neither a config nor a domain: WARP's own names publish none, so a fetch for the server name
+// would fail and the tunnel would not start. The endpoint refuses this config too, and the core
+// falls back to the plain handshake.
+const warpECHQueryServerName = "cloudflare-ech.com"
+
+// warpECHOptions is ech for a tunnel to WARP: one fetched by DNS asks for warpECHQueryServerName.
+func warpECHOptions(ech *T.OutboundECHOptions) *T.OutboundECHOptions {
+	if ech != nil && len(ech.Config) == 0 && ech.ConfigPath == "" && ech.QueryServerName == "" {
+		ech.QueryServerName = warpECHQueryServerName
+	}
+	return ech
 }
 
 func warpNoisePreset(name string) (warpscan.NoisePreset, bool) {
