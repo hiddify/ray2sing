@@ -316,6 +316,18 @@ func TestHandshakeViaNAT64(t *testing.T) {
 		t.Fatalf("devices shared: %q %q %q", carrier.UniqueIdentifier, bootstrap.UniqueIdentifier, tunnel.UniqueIdentifier)
 	}
 
+	// two links without a device id: their helpers are not one WARP device
+	two := parseAether(t, "warp://auto?mode=masque&handshake_via=nat64#a\nwarp://auto?mode=masque&handshake_via=nat64#b")
+	ids := map[string]bool{}
+	for _, endpoint := range two.Endpoints {
+		if strings.Contains(endpoint.Tag, "§hide§") {
+			ids[warpOf(t, endpoint).UniqueIdentifier] = true
+		}
+	}
+	if len(two.Endpoints) != 6 || len(ids) != 4 {
+		t.Fatalf("helpers share a device: %d endpoints, ids %v", len(two.Endpoints), ids)
+	}
+
 	// countries and prefixes, in order and once each
 	options = parseAether(t, "aether://?protocol=mim&handshake_via=nat64:gb,DE,2a00:1098:2c::5:0:0/96#a")
 	named := warpOf(t, options.Endpoints[1]).NAT64

@@ -114,7 +114,9 @@ func handshakeViaLinks(value string, name string, identity string) ([]string, er
 			return nil, err
 		}
 		if identity == "" {
-			identity = "handshake"
+			// the link's name, as the tunnel itself falls back to its tag: one fixed id would make
+			// the helpers of every such link in a profile share one WARP device
+			identity = name
 		}
 		// the tunnel abroad: MASQUE over HTTP/2, dialed to [prefix::peer]:443 through a NAT64
 		// (nat64 mode only: a direct dial would put the exit in this country)
