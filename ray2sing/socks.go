@@ -1,6 +1,8 @@
 package ray2sing
 
 import (
+	"strings"
+
 	C "github.com/sagernet/sing-box/constant"
 	T "github.com/sagernet/sing-box/option"
 )
@@ -19,6 +21,16 @@ func SocksSingbox(url string) (*T.Outbound, error) {
 		Type:    C.TypeSOCKS,
 		Tag:     u.Name,
 		Options: &opts,
+	}
+	// socks4://, socks4a://, socks5:// and socks5h:// name the version; v= in the link wins.
+	// socks5h only means the proxy resolves the names, which sing-box's SOCKS5 always lets it do.
+	switch strings.ToLower(u.Scheme) {
+	case "socks4":
+		opts.Version = "4"
+	case "socks4a":
+		opts.Version = "4a"
+	case "socks5", "socks5h":
+		opts.Version = "5"
 	}
 	if version, err := getOneOf(u.Params, "v", "ver", "version"); err == nil {
 		opts.Version = version
