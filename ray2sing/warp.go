@@ -44,9 +44,10 @@ import (
 //   - behind a detour: nat64 (off, auto, only, or countries and /96 prefixes) for the WireGuard
 //     peer and, in mode masque, the MASQUE peer (MASQUE in MASQUE); keepalive (seconds),
 //     peer_outside_ranges (last, first).
-//   - handshake_via: a region such as DE (Psiphon there) or a socks5:// or http:// proxy that
-//     the MASQUE tunnel's HTTP/3 handshake goes through before it moves to the direct line (see
-//     handshake_via.go); also on masque:// links.
+//   - handshake_via: a region such as DE (Psiphon there), a socks5:// or http:// proxy, or
+//     nat64[:countries or /96 prefixes] (a public NAT64 abroad) that the MASQUE tunnel's HTTP/3
+//     handshake goes through before it moves to the direct line (see handshake_via.go); also on
+//     masque:// links.
 //   - mtu (1280), workers, udp_timeout, license, recreate.
 //
 // A server of auto, default, random, auto4 or auto6 leaves the choice to the endpoint. Durations

@@ -40,8 +40,9 @@ import (
 //     wg-over-masque dials its WireGuard hop, so the exit is in the NAT64's country (NL, GB, FI,
 //     US). mim takes it for its inner MASQUE hop only when it is named. With handshake_via the
 //     default is off: the exit is abroad already.
-//   - handshake_via (Aether's --handshake-via): a two-letter region such as DE (Psiphon there)
-//     or a socks5:// or http:// proxy. The outer MASQUE hop makes its HTTP/3 handshake through
+//   - handshake_via (Aether's --handshake-via): a two-letter region such as DE (Psiphon there),
+//     a socks5:// or http:// proxy, or nat64[:countries or /96 prefixes] (a public NAT64 abroad,
+//     no helper; see handshake_via.go). The outer MASQUE hop makes its HTTP/3 handshake through
 //     it, then moves to the direct line; the exit stays in the helper's country. HTTP/3 and IPv4
 //     only, with masque, wg-over-masque or mim.
 //   - scan=stealth: the scanner's stealth mode.
@@ -197,7 +198,7 @@ func aetherChain(link string) (string, error) {
 	noNoise := strings.ToLower(param("noize")) == "off"
 	handshakeVia := param("handshake_via")
 	if handshakeVia != "" {
-		if _, err := handshakeViaLink(handshakeVia, name); err != nil {
+		if _, err := handshakeViaLinks(handshakeVia, name, ""); err != nil {
 			return "", fmt.Errorf("aether link %q: %w", name, err)
 		}
 		if !hops[len(hops)-1].masque {
@@ -208,7 +209,7 @@ func aetherChain(link string) (string, error) {
 		}
 		// Psiphon runs once per process: the core keeps the link's own Psiphon, which goes through
 		// this tunnel, and the handshake would then go through the tunnel it opens
-		if psiphon != "" && !strings.Contains(handshakeVia, "://") {
+		if _, isNAT64 := handshakeNAT64Spec(handshakeVia); psiphon != "" && !isNAT64 && !strings.Contains(handshakeVia, "://") {
 			return "", fmt.Errorf("aether link %q: handshake_via=%s is a Psiphon of its own, and psiphon runs once: use a socks5:// or http:// proxy with psiphon=chain", name, handshakeVia)
 		}
 	}

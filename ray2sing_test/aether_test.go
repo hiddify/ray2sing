@@ -282,3 +282,58 @@ func TestWarpHandshakeVia(t *testing.T) {
 		}
 	}
 }
+
+// handshake_via=nat64 (Aether 2d47330): no helper; the handshake goes through a hidden MASQUE
+// tunnel over HTTP/2 dialed through a public NAT64, which runs inside a hidden MASQUE tunnel from
+// this line that carries its IPv6.
+func TestHandshakeViaNAT64(t *testing.T) {
+	options := parseAether(t, "warp://x@auto?mode=masque&handshake_via=nat64#w")
+	if len(options.Outbounds) != 0 || len(options.Endpoints) != 3 {
+		t.Fatalf("outbounds %+v endpoints %+v", options.Outbounds, options.Endpoints)
+	}
+	carrierEndpoint, bootstrapEndpoint := options.Endpoints[0], options.Endpoints[1]
+	carrier, bootstrap, tunnel := warpOf(t, carrierEndpoint), warpOf(t, bootstrapEndpoint), warpOf(t, options.Endpoints[2])
+	if !strings.Contains(carrierEndpoint.Tag, "§hide§") || !strings.Contains(bootstrapEndpoint.Tag, "§hide§") {
+		t.Fatalf("helpers not hidden: %q %q", carrierEndpoint.Tag, bootstrapEndpoint.Tag)
+	}
+	if tunnel.MASQUE.HandshakeDetour != bootstrapEndpoint.Tag || tunnel.Detour != "" {
+		t.Fatalf("tunnel %+v", tunnel.MASQUE)
+	}
+	if bootstrap.Detour != carrierEndpoint.Tag || bootstrap.Mode != "masque" || bootstrap.MASQUE.VHTTP != "h2" {
+		t.Fatalf("bootstrap %+v %+v", bootstrap, bootstrap.MASQUE)
+	}
+	if bootstrap.NAT64 == nil || bootstrap.NAT64.Mode != "only" || len(bootstrap.NAT64.Prefixes) != 5 ||
+		bootstrap.NAT64.Prefixes[0] != "2001:67c:2960:6464::/96" || bootstrap.NAT64.Prefixes[4] != "2a00:1098:2c::5:0:0/96" {
+		t.Fatalf("bootstrap nat64 %+v", bootstrap.NAT64)
+	}
+	if bootstrap.Scanner != nil && bootstrap.Scanner.Enabled {
+		t.Fatalf("bootstrap scans behind its detour")
+	}
+	if carrier.Detour != "" || carrier.Mode != "masque" || carrier.MASQUE.VHTTP != "h3" || carrier.NAT64 != nil {
+		t.Fatalf("carrier %+v %+v", carrier, carrier.MASQUE)
+	}
+	if carrier.UniqueIdentifier == bootstrap.UniqueIdentifier || carrier.UniqueIdentifier == tunnel.UniqueIdentifier {
+		t.Fatalf("devices shared: %q %q %q", carrier.UniqueIdentifier, bootstrap.UniqueIdentifier, tunnel.UniqueIdentifier)
+	}
+
+	// countries and prefixes, in order and once each
+	options = parseAether(t, "aether://?protocol=mim&handshake_via=nat64:gb,DE,2a00:1098:2c::5:0:0/96#a")
+	named := warpOf(t, options.Endpoints[1]).NAT64
+	if want := []string{"2a00:1098:2c::5:0:0/96", "2001:67c:2960:6464::/96", "2a01:4f8:c2c:123f:64::/96"}; named == nil || strings.Join(named.Prefixes, " ") != strings.Join(want, " ") {
+		t.Fatalf("named nat64 %+v", named)
+	}
+	// with psiphon=chain: no Psiphon of its own, so it is allowed
+	parseAether(t, "aether://?protocol=masque&psiphon=chain&handshake_via=nat64#p")
+
+	for _, link := range []string{
+		"warp://x@auto?mode=masque&handshake_via=nat64:FR#fr",
+		"warp://x@auto?mode=masque&handshake_via=nat64:x#x",
+		"warp://x@auto?mode=masque&handshake_via=nat64:2001:db8::/64#len",
+		"warp://x@auto?mode=wg&handshake_via=nat64#wg",
+		"aether://?protocol=masque&transport=h2&handshake_via=nat64#h2",
+	} {
+		if _, err := ray2sing.Ray2SingboxOptions(context.Background(), link, false); err == nil {
+			t.Errorf("%s: accepted", link)
+		}
+	}
+}
