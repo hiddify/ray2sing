@@ -207,18 +207,18 @@ func ParseOVPN(profile, name, username, password string) (*T.Endpoint, error) {
 		case "topology":
 			opts.Topology = arg(0)
 		case "cipher":
-			cipher = arg(0)
+			cipher = strings.ToUpper(arg(0)) // OpenVPN ignores case, the core wants canonical names
 		case "data-ciphers", "ncp-ciphers":
 			hasDataCipher = true
 			for _, c := range strings.Split(arg(0), ":") {
 				if c = strings.TrimSpace(c); c != "" {
-					opts.DataCiphers = append(opts.DataCiphers, c)
+					opts.DataCiphers = append(opts.DataCiphers, strings.ToUpper(c))
 				}
 			}
 		case "data-ciphers-fallback":
-			opts.DataCiphersFallback = arg(0)
+			opts.DataCiphersFallback = strings.ToUpper(arg(0))
 		case "auth":
-			opts.Auth = arg(0)
+			opts.Auth = strings.ToUpper(arg(0))
 		case "tls-auth": // tls-auth [file] [direction]
 			controlWrap = "tls_auth"
 			tlsAuthDir = ovpnLastDirection(args)

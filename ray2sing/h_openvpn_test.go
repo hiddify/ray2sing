@@ -446,3 +446,17 @@ func TestOpenVPNConnectionBlockFragment(t *testing.T) {
 	require.NoError(t, err)
 	require.EqualValues(t, 1300, hOpenVPN(t, endpoint).Fragment)
 }
+
+func TestOpenVPNLowercaseNames(t *testing.T) {
+	profile := strings.NewReplacer(
+		"cipher AES-256-CBC", "cipher aes-128-cbc",
+		"auth SHA256", "auth sha1",
+	).Replace(hOVPNProfile)
+	require.NotEqual(t, hOVPNProfile, profile)
+	options, err := Ray2SingboxOptions(context.Background(), profile, false)
+	require.NoError(t, err)
+	opts := hOpenVPN(t, &options.Endpoints[0])
+	require.Equal(t, "SHA1", opts.Auth)
+	require.Equal(t, "AES-128-CBC", opts.DataCiphersFallback)
+	require.Equal(t, []string{"AES-128-CBC"}, []string(opts.DataCiphers))
+}
