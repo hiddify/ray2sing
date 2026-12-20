@@ -61,10 +61,7 @@ func VmessSingbox(vmessURL string) (*T.Outbound, error) {
 	if decoded["scy"] != "" {
 		security = decoded["scy"]
 	}
-	packetEncoding := decoded["packetEncoding"]
-	if packetEncoding == "" {
-		packetEncoding = "xudp"
-	}
+	packetEncoding := normalizePacketEncoding(decoded["packetEncoding"])
 	tlsOptions := getTLSOptions(decoded)
 	if tlsOptions.TLS != nil && isReality(decoded) {
 		tlsOptions.TLS.Reality = getRealityOptions(decoded)

@@ -27,10 +27,7 @@ func VlessSingbox(vlessURL string) (*T.Outbound, error) {
 		encryption = ""
 	}
 
-	packetEncoding := decoded["packetencoding"]
-	if packetEncoding == "" {
-		packetEncoding = "xudp"
-	}
+	packetEncoding := normalizePacketEncoding(decoded["packetencoding"])
 
 	return &T.Outbound{
 		Tag:  u.Name,
