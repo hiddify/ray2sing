@@ -2,6 +2,8 @@ package ray2sing
 
 import (
 	"encoding/json"
+	"errors"
+	"net/url"
 	"strings"
 	"unicode"
 
@@ -129,4 +131,30 @@ type REALITYConfig struct {
 	KeyShare  string `json:"key_share"` // Hiddify only, see getRealityKeyShare
 	// Mldsa65Verify string `json:"mldsa65Verify"`
 	// SpiderX       string `json:"spiderX"`
+}
+
+// parseXHTTPExtra reads the extra of an XHTTP link, which tunes the transport (padding, sizes, a
+// separate download server). One escaped twice is unescaped again; a field of the wrong type is left
+// at its default, and so is an extra that is no JSON: v2rayN and v2rayNG keep such a link too.
+func parseXHTTPExtra(extra string) (x XHTTPExtra) {
+	snake, err := xrayExtraToSnake([]byte(extra))
+	for range 2 {
+		if err == nil {
+			break
+		}
+		unescaped, unescapeErr := url.QueryUnescape(extra)
+		if unescapeErr != nil {
+			break
+		}
+		extra = unescaped
+		snake, err = xrayExtraToSnake([]byte(extra))
+	}
+	if err != nil {
+		return
+	}
+	var wrongType *json.UnmarshalTypeError
+	if err = json.Unmarshal(snake, &x); err != nil && !errors.As(err, &wrongType) {
+		return XHTTPExtra{}
+	}
+	return
 }

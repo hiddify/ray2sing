@@ -46,7 +46,7 @@ func parseDnstLink(link string) (*dnstLink, error) {
 	if !strings.Contains(body, "/") {
 		return parseDnstJSON(body)
 	}
-	u, err := url.Parse(link)
+	u, err := parseLinkURL(link)
 	if err != nil {
 		return nil, fmt.Errorf("dnst link: %w", err)
 	}

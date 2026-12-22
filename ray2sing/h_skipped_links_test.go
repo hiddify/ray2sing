@@ -1,0 +1,87 @@
+package ray2sing
+
+import (
+	"context"
+	"encoding/base64"
+	"testing"
+
+	T "github.com/sagernet/sing-box/option"
+	"github.com/stretchr/testify/require"
+)
+
+const goodLink = "vless://b831381d-6324-4d53-ad4f-8cda48b30811@203.0.113.1:443?type=ws&security=tls#good"
+
+func readVLESS(t *testing.T, link string) (string, *T.VLESSOutboundOptions) {
+	t.Helper()
+	// next to a link that is read: alone, a link that is not would fail the whole content
+	options, skipped, err := Ray2SingboxOptionsReport(context.Background(), goodLink+"\n"+link, false)
+	require.NoError(t, err)
+	require.Equal(t, &SkippedLinks{}, skipped)
+	require.Len(t, options.Outbounds, 2)
+	return options.Outbounds[1].Tag, options.Outbounds[1].Options.(*T.VLESSOutboundOptions)
+}
+
+func maskJSON(t *testing.T, masks *T.FinalMaskOptions) (out []string) {
+	t.Helper()
+	require.NotNil(t, masks)
+	for _, mask := range masks.UDP {
+		out = append(out, mask.Type+string(mask.Settings))
+	}
+	return
+}
+
+// hiddify-app#3016: links other apps show were left out of the profile, with no word about it.
+func TestH_KCPLinks(t *testing.T) {
+	const link = "vless://b831381d-6324-4d53-ad4f-8cda48b30811@203.0.113.2:4443?encryption=none&security=none&type="
+	for query, want := range map[string][]string{
+		"kcp":                                    {`mkcp-legacy{}`},
+		"mkcp":                                   {`mkcp-legacy{}`},
+		"kcp&headerType=none":                    {`mkcp-legacy{}`},
+		"kcp&headerType=wechat-video&seed=a%20b": {`mkcp-legacy{"value":"a b"}`, `mkcp-legacy{"header":"wechat"}`},
+		"kcp&headerType=dns&host=example.com":    {`mkcp-legacy{}`, `mkcp-legacy{"header":"dns","value":"example.com"}`},
+		"kcp&seed=x&fm=" + `%7B%22udp%22%3A%5B%7B%22type%22%3A%22mkcp-legacy%22%2C%22settings%22%3A%7B%22value%22%3A%22y%22%7D%7D%5D%7D`: {`mkcp-legacy{"value":"y"}`},
+		"kcp&seed=x&dialMode=oob.1": {`mkcp-legacy{"value":"x"}`},
+	} {
+		_, options := readVLESS(t, link+query+"#kcp")
+		require.Equal(t, "mkcp", options.Transport.Type, query)
+		require.Equal(t, want, maskJSON(t, options.FinalMask), query)
+	}
+	_, options := readVLESS(t, link+"kcp&mtu=1200&tti=20#kcp")
+	require.Equal(t, T.V2RayKCPOptions{MTU: 1200, TTI: 20}, options.Transport.KCPOptions)
+
+	vmess := "vmess://" + base64.StdEncoding.EncodeToString([]byte(`{"v":"2","ps":"k","add":"203.0.113.3","port":"443","id":"b831381d-6324-4d53-ad4f-8cda48b30811","aid":"0","net":"kcp","type":"srtp","path":"seed"}`))
+	parsed, err := GenerateConfigLite(vmess, false)
+	require.NoError(t, err)
+	vmessOptions := parsed.Outbounds[0].Options.(*T.VMessOutboundOptions)
+	require.Equal(t, "mkcp", vmessOptions.Transport.Type)
+	require.Equal(t, []string{`mkcp-legacy{"value":"seed"}`, `mkcp-legacy{"header":"srtp"}`}, maskJSON(t, vmessOptions.FinalMask))
+}
+
+func TestH_OtherLinksLeftOut(t *testing.T) {
+	const link = "vless://b831381d-6324-4d53-ad4f-8cda48b30811@203.0.113.2:443?security=tls&type="
+	for query, transport := range map[string]string{
+		"splithttp&path=%2Fa":    "xhttp",
+		"xhttp&path=%2Fa&extra=": "xhttp",
+		"h2&path=%2Fa":           "http",
+	} {
+		_, options := readVLESS(t, link+query+"#x")
+		require.Equal(t, transport, options.Transport.Type, query)
+		require.Nil(t, options.FinalMask)
+	}
+	name, _ := readVLESS(t, link+"tcp#50% off")
+	require.Equal(t, "50% off § 1", name)
+	name, _ = readVLESS(t, link+"tcp#50%25%20off")
+	require.Equal(t, "50% off § 1", name)
+}
+
+func TestH_SkippedLinksAreTold(t *testing.T) {
+	options, skipped, err := Ray2SingboxOptionsReport(context.Background(), goodLink+`
+vless://secretuuid@secret-host.example:443?type=nosuch#secret-name
+happ://crypt3/c2VjcmV0
+vless://secretuuid@203.0.113.9:443?type=tcp&sni=fake_ip_for_sub_link#10GB left
+vless://b831381d-6324-4d53-ad4f-8cda48b30811@203.0.113.4:443?type=tcp#a -> b
+`, false)
+	require.NoError(t, err)
+	require.Len(t, options.Outbounds, 2)
+	require.Equal(t, &SkippedLinks{Count: 2, FirstReason: "vless:// unknown transport type: nosuch"}, skipped)
+}

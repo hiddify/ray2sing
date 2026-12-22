@@ -29,8 +29,19 @@ func ShadowsocksSingbox(shadowsocksUrl string) (*T.Outbound, error) {
 
 	// SIP002: plugin=<name>;<opts>, e.g. "v2ray-plugin;mode=websocket;path=/p;host=h;tls"
 	plugin, pluginOpts, _ := strings.Cut(decoded["plugin"], ";")
+	if plugin == "simple-obfs" { // its name in some apps
+		plugin = "obfs-local"
+	}
 	if pluginOpts == "" {
 		pluginOpts = decoded["pluginopts"]
+	}
+
+	defaultMethod = strings.ToLower(defaultMethod)
+	switch defaultMethod {
+	case "chacha20-poly1305", "xchacha20-poly1305": // short names of the IETF ciphers
+		defaultMethod = strings.Replace(defaultMethod, "chacha20-", "chacha20-ietf-", 1)
+	case "plain":
+		defaultMethod = "none"
 	}
 
 	options := &T.ShadowsocksOutboundOptions{

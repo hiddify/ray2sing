@@ -33,10 +33,30 @@ func (u UrlSchema) GetServerOption() T.ServerOptions {
 // 	return ParseTurnURL(u.Params["relay"])
 // }
 
+// parseLinkURL is url.Parse for a share link. The name after # is any text in many subscriptions, and a
+// raw "%" in it ("50% off") is no reason to refuse the link: such a name is kept as it is written.
+func parseLinkURL(link string) (*url.URL, error) {
+	link = repairAuthority(link)
+	link, name, _ := strings.Cut(link, "#")
+	parsed, err := url.Parse(link)
+	if scheme, rest, ok := strings.Cut(link, "://"); err != nil && ok { // a password with a raw "%", and no port
+		if user, server, ok := strings.Cut(rest, "@"); ok {
+			parsed, err = url.Parse(scheme + "://" + escapeUserInfo(user) + "@" + escapeBadPercent(server))
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	if parsed.Fragment, err = url.PathUnescape(name); err != nil {
+		parsed.Fragment = name
+	}
+	return parsed, nil
+}
+
 // parseHysteria2 parses a given URL and returns a HysteriaURLData struct.
 func ParseUrl(inputURL string, defaultPort uint16) (*UrlSchema, error) {
-	inputURL, portRanges := extractPortRanges(inputURL)
-	parsedURL, err := url.Parse(inputURL)
+	inputURL, portRanges := extractPortRanges(repairAuthority(inputURL))
+	parsedURL, err := parseLinkURL(inputURL)
 	if err != nil {
 		return nil, err
 	}
@@ -70,9 +90,10 @@ func ParseUrl(inputURL string, defaultPort uint16) (*UrlSchema, error) {
 		}
 	}
 
-	for key, values := range parsedURL.Query() {
+	for key, values := range linkQuery(parsedURL.RawQuery) {
 		data.Params[normalizeStr(key)] = strings.Join(values, ",")
 	}
+	cleanLinkValues(data.Params)
 
 	return data, nil
 }

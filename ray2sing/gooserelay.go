@@ -2,7 +2,6 @@ package ray2sing
 
 import (
 	"net"
-	"net/url"
 	"strconv"
 	"strings"
 
@@ -27,7 +26,7 @@ func GooseRelaySingbox(link string) (*T.Outbound, error) {
 	}
 	// The key is read from the raw URL, not u.Username: ParseUrl tries the user part as base64, and
 	// 64 hex characters are valid base64.
-	parsed, err := url.Parse(link)
+	parsed, err := parseLinkURL(link)
 	if err != nil {
 		return nil, err
 	}

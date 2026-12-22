@@ -1,7 +1,6 @@
 package ray2sing
 
 import (
-	"net/url"
 	"strings"
 
 	T "github.com/sagernet/sing-box/option"
@@ -12,11 +11,11 @@ import (
 // from the start (no verification to wait for), until the proxy's own connections say otherwise.
 // Nothing is declared without the parameter, or for a link that is not a URL (a vmess:// blob).
 func ipv6Hint(link string) (carried bool, declared bool) {
-	parsed, err := url.Parse(link)
+	parsed, err := parseLinkURL(link)
 	if err != nil || parsed.Scheme == "" {
 		return false, false
 	}
-	switch strings.ToLower(parsed.Query().Get("ipv6")) {
+	switch strings.ToLower(linkQuery(parsed.RawQuery).Get("ipv6")) {
 	case "1", "true", "yes", "on":
 		return true, true
 	case "0", "false", "no", "off":

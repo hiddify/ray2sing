@@ -3,7 +3,6 @@ package ray2sing
 import (
 	"context"
 	"fmt"
-	"net/url"
 	"runtime"
 
 	"strconv"
@@ -156,14 +155,21 @@ func processSingleConfig(config string, useXrayWhenPossible bool) (outend *OutEn
 }
 
 func GenerateConfigLite(input string, useXrayWhenPossible bool) (*option.Options, error) {
+	options, _, err := generateConfig(input, useXrayWhenPossible)
+	return options, err
+}
+
+// generateConfig reads the links of input. skipped tells which lines gave no outbound while others did;
+// when none did, err tells it.
+func generateConfig(input string, useXrayWhenPossible bool) (options *option.Options, skipped *SkippedLinks, err error) {
 	// a .ovpn file is one profile, its certificates included: not lines to split and decode
 	if isOpenVPNProfile(input) {
 		endpoint, err := ParseOVPN(input, "", "", "")
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		endpoint.Tag += " § 0"
-		return &T.Options{Endpoints: []T.Endpoint{*endpoint}}, nil
+		return &T.Options{Endpoints: []T.Endpoint{*endpoint}}, &SkippedLinks{}, nil
 	}
 
 	configArray := expandDecodedConfig(input)
@@ -173,6 +179,7 @@ func GenerateConfigLite(input string, useXrayWhenPossible bool) (*option.Options
 	var declaredIPv6 map[string]bool // a link's ipv6=1 or ipv6=0, by the final tag
 	counter := 0
 	failures := &NoOutboundsError{} // why the lines gave no outbound, when none did
+	skipped = &SkippedLinks{}
 
 	for _, config := range configArray {
 		if len(config) < 5 || config[0] == '#' || config[0] == '/' {
@@ -181,6 +188,12 @@ func GenerateConfigLite(input string, useXrayWhenPossible bool) (*option.Options
 		detourTag := ""
 		config = unescapeHTMLAmpersand(config)
 		failures.Lines++
+		read := counter
+		var lineFailures NoOutboundsError
+		fail := func(chain string, err error, secrets ...string) {
+			failures.add(chain, err, secrets...)
+			lineFailures.add(chain, err, secrets...)
+		}
 
 		chains := strings.Split(expandLinks(config), " -> ")
 		for i := len(chains) - 1; i >= 0; i-- {
@@ -188,23 +201,24 @@ func GenerateConfigLite(input string, useXrayWhenPossible bool) (*option.Options
 
 			// fmt.Printf("%s", chain)
 			chain, _ := decodeBase64IfNeeded(chain1)
+			chain = decodeLinkBody(chain)
 			if isSubscriptionInfoEntry(chain) {
 				continue
 			}
 			outend, err := processSingleConfig(chain, useXrayWhenPossible)
 
 			if err != nil {
-				failures.add(chain, err, chain1, config)
+				fail(chain, err, chain1, config)
 				continue
 			}
 			if via, identity := linkHandshakeVia(chain); via != "" { // the helper of the handoff, see handshake_via.go
 				helperOutbounds, helperEndpoints, helperTag, err := handshakeHelpers(via, identity, outend, &counter)
 				if err != nil {
-					failures.add(chain, err, chain1, config)
+					fail(chain, err, chain1, config)
 					continue
 				}
 				if err := setHandshakeDetour(outend, helperTag); err != nil {
-					failures.add(chain, err, chain1, config)
+					fail(chain, err, chain1, config)
 					continue
 				}
 				outbounds = append(outbounds, helperOutbounds...)
@@ -254,11 +268,14 @@ func GenerateConfigLite(input string, useXrayWhenPossible bool) (*option.Options
 			counter += 1
 
 		}
+		if counter == read {
+			skipped.add(&lineFailures)
+		}
 
 	}
 
 	if len(outbounds) == 0 && len(endpoints) == 0 {
-		return nil, failures
+		return nil, nil, failures
 	}
 
 	fullConfig := T.Options{
@@ -267,7 +284,7 @@ func GenerateConfigLite(input string, useXrayWhenPossible bool) (*option.Options
 	}
 	declareIPv6(&fullConfig, declaredIPv6)
 
-	return &fullConfig, nil
+	return &fullConfig, skipped, nil
 }
 
 func Ray2Singbox(ctx context.Context, configs string, useXrayWhenPossible bool) (out []byte, err error) {
@@ -282,6 +299,13 @@ func Ray2Singbox(ctx context.Context, configs string, useXrayWhenPossible bool) 
 	return convertedData.MarshalJSONContext(ctx)
 }
 func Ray2SingboxOptions(ctx context.Context, configs string, useXrayWhenPossible bool) (out *option.Options, err error) {
+	out, _, err = Ray2SingboxOptionsReport(ctx, configs, useXrayWhenPossible)
+	return out, err
+}
+
+// Ray2SingboxOptionsReport is Ray2SingboxOptions that also tells which links were left out, so the user can
+// be told that the result is not all of what was given.
+func Ray2SingboxOptionsReport(ctx context.Context, configs string, useXrayWhenPossible bool) (out *option.Options, skipped *SkippedLinks, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			out = nil
@@ -296,14 +320,13 @@ func Ray2SingboxOptions(ctx context.Context, configs string, useXrayWhenPossible
 
 	configs, _ = decodeBase64IfNeeded(configs)
 
-	convertedData, err := GenerateConfigLite(configs, useXrayWhenPossible)
-	return convertedData, err
+	return generateConfig(configs, useXrayWhenPossible)
 }
 
 // isSubscriptionInfoEntry reports Hiddify panel entries that only show the subscription's usage and
 // expiry in their name (sni=fake_ip_for_sub_link); they are not servers, and the same data comes in
 // the subscription-userinfo header.
 func isSubscriptionInfoEntry(config string) bool {
-	u, err := url.Parse(config)
-	return err == nil && u.Query().Get("sni") == "fake_ip_for_sub_link"
+	u, err := parseLinkURL(config)
+	return err == nil && linkQuery(u.RawQuery).Get("sni") == "fake_ip_for_sub_link"
 }

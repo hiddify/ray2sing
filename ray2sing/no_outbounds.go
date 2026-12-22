@@ -76,6 +76,9 @@ func (e *NoOutboundsError) add(line string, err error, secrets ...string) {
 // fragment, so the link as given is not enough to find it.
 var linkInText = regexp.MustCompile(`[a-zA-Z][a-zA-Z0-9+.-]*://[^\s"'<>]*`)
 
+// parsedInText is what a url error could not parse, a part of the link with or without its scheme.
+var parsedInText = regexp.MustCompile(`parse "(?:[^"\\]|\\.)*"`)
+
 // redact cuts the link and its parts out of a parser's error.
 func redact(message string, secrets ...string) string {
 	for _, s := range secrets {
@@ -83,6 +86,7 @@ func redact(message string, secrets ...string) string {
 			message = strings.ReplaceAll(message, s, "<link>")
 		}
 	}
+	message = parsedInText.ReplaceAllString(message, `parse "<link>"`)
 	message = linkInText.ReplaceAllString(message, "<link>")
 	const max = 200
 	if runes := []rune(message); len(runes) > max {

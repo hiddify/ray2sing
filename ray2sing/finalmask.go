@@ -19,13 +19,13 @@ var finalMaskQueryPattern = regexp.MustCompile(`[?&]fm=([^&#]*)`)
 // (URL-encoded) or, for base64 vmess links, the "fm" key (a JSON string or object).
 func finalMaskParam(config string) (string, error) {
 	if match := finalMaskQueryPattern.FindStringSubmatch(config); match != nil {
-		return url.QueryUnescape(match[1])
+		return url.QueryUnescape(escapeBadPercent(match[1]))
 	}
-	scheme, rest, ok := strings.Cut(config, "://")
+	scheme, _, ok := strings.Cut(config, "://")
 	if !ok || scheme != "vmess" && scheme != "svmess" {
 		return "", nil
 	}
-	decoded, err := decodeBase64FaultTolerant(rest)
+	decoded, _, err := vmessJSON(config)
 	if err != nil {
 		return "", nil
 	}
@@ -56,6 +56,7 @@ func parseFinalMask(config string) (*T.FinalMaskOptions, error) {
 	if err := sjson.Unmarshal([]byte(content), &options); err != nil {
 		return nil, E.Cause(err, "parse fm")
 	}
+	renameMkcpMasks(options.UDP)
 	if _, err := finalmask.Build(&options); err != nil {
 		return nil, E.Cause(err, "fm")
 	}
@@ -101,7 +102,7 @@ func dialModeMask(config string) (*T.FinalMaskItem, error) {
 // applyFinalMask sets the link's fm= finalmask on the outbound/endpoint dialer, with its dialMode=
 // as the last tcp mask: in Xray the dial mode works on the socket, under every finalmask mask.
 func applyFinalMask(config string, outend *OutEnd) error {
-	finalMask, err := parseFinalMask(config)
+	linkMask, err := parseFinalMask(config)
 	if err != nil {
 		return err
 	}
@@ -109,6 +110,7 @@ func applyFinalMask(config string, outend *OutEnd) error {
 	if err != nil {
 		return err
 	}
+	finalMask := linkMask
 	if dialMode != nil {
 		if finalMask == nil {
 			finalMask = &T.FinalMaskOptions{}
@@ -129,7 +131,38 @@ func applyFinalMask(config string, outend *OutEnd) error {
 		return E.New("fm: this config type has no dialer")
 	}
 	dialer := wrapper.TakeDialerOptions()
+	if linkMask == nil && dialer.FinalMask != nil { // dialMode= next to the masks of an mKCP link
+		finalMask.UDP = dialer.FinalMask.UDP
+	}
 	dialer.FinalMask = finalMask
 	wrapper.ReplaceDialerOptions(dialer)
 	return nil
+}
+
+// renameMkcpMasks gives the mKCP masks the name they have in newer Xray: in 26.3 each had its own
+// (mkcp-original, mkcp-aes128gcm, header-dns, …). They are the same on the wire.
+func renameMkcpMasks(masks []T.FinalMaskItem) {
+	for i, mask := range masks {
+		var old struct {
+			Password string `json:"password"`
+			Domain   string `json:"domain"`
+		}
+		_ = json.Unmarshal(mask.Settings, &old)
+		settings := map[string]string{}
+		name := strings.ToLower(mask.Type)
+		switch header, isHeader := strings.CutPrefix(name, "header-"); {
+		case name == "mkcp-original":
+		case name == "mkcp-aes128gcm":
+			settings["value"] = old.Password
+		case isHeader && kcpHeaders[header] != "":
+			settings["header"] = kcpHeaders[header]
+			if old.Domain != "" {
+				settings["value"] = old.Domain
+			}
+		default:
+			continue
+		}
+		masks[i].Type = "mkcp-legacy"
+		masks[i].Settings, _ = json.Marshal(settings)
+	}
 }

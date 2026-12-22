@@ -2,7 +2,9 @@ package ray2sing
 
 import (
 	"fmt"
+	"net/url"
 	"strconv"
+	"strings"
 
 	T "github.com/sagernet/sing-box/option"
 
@@ -10,18 +12,68 @@ import (
 )
 
 func decodeVmess(vmessConfig string) (map[string]string, error) {
-	vmessData := vmessConfig[8:]
-	decodedData, err := decodeBase64FaultTolerant(vmessData)
+	if strings.Contains(vmessConfig, "@") && !strings.Contains(vmessConfig, "{") {
+		return decodeVmessURL(vmessConfig)
+	}
+	decodedData, name, err := vmessJSON(vmessConfig)
 	if err != nil {
 		return nil, err
 	}
 	var data map[string]interface{}
-	err = json.Unmarshal([]byte(decodedData), &data)
-	if err != nil {
+	// only the first value: some links have text after it
+	if err = json.NewDecoder(strings.NewReader(decodedData)).Decode(&data); err != nil {
 		return nil, err
 	}
 	strdata := convertToStrings(data)
+	if strdata["ps"] == "" {
+		strdata["ps"] = name
+	}
+	cleanLinkValues(strdata)
 	return strdata, nil
+}
+
+// vmessJSON gives the JSON of a vmess link, in base64 or as it is, and the name after its "#".
+func vmessJSON(link string) (content string, name string, err error) {
+	_, body, _ := strings.Cut(link, "://")
+	body = strings.TrimSpace(body)
+	if !strings.HasPrefix(body, "{") {
+		if i := strings.IndexAny(body, "?#"); i >= 0 {
+			_, name, _ = strings.Cut(body[i:], "#")
+			if unescaped, err := url.PathUnescape(name); err == nil {
+				name = unescaped
+			}
+			body = body[:i]
+		}
+		if unescaped, err := url.PathUnescape(body); err == nil {
+			body = unescaped
+		}
+		body, err = decodeBase64FaultTolerant(strings.Join(strings.Fields(body), ""))
+	}
+	return strings.TrimPrefix(body, "\ufeff"), name, err
+}
+
+// decodeVmessURL reads vmess://uuid@host:port?type=ws&security=tls#name, the form of the vless links,
+// as the fields of the vmess JSON.
+func decodeVmessURL(link string) (map[string]string, error) {
+	u, err := ParseUrl(link, 443)
+	if err != nil {
+		return nil, err
+	}
+	decoded := u.Params
+	decoded["net"] = linkNetwork(decoded)
+	decoded["type"] = decoded["headertype"]
+	decoded["add"] = u.Hostname
+	decoded["port"] = strconv.Itoa(int(u.Port))
+	decoded["id"] = u.Username
+	decoded["ps"] = u.Name
+	decoded["packetEncoding"] = decoded["packetencoding"]
+	if decoded["scy"] == "" {
+		decoded["scy"] = decoded["encryption"]
+	}
+	if decoded["aid"] == "" {
+		decoded["aid"] = decoded["alterid"]
+	}
+	return decoded, nil
 }
 
 func convertToStrings(data map[string]interface{}) map[string]string {

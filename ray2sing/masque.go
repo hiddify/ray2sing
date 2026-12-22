@@ -245,7 +245,7 @@ func expandInnerLinks(config string) string {
 	if !strings.HasPrefix(config, "masque://") || strings.Contains(config, " -> ") {
 		return config
 	}
-	u, err := url.Parse(config)
+	u, err := parseLinkURL(config)
 	if err != nil {
 		return config
 	}

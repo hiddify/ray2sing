@@ -5,7 +5,6 @@ package ray2sing
 import (
 	stdtls "crypto/tls"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"net"
 	"net/url"
@@ -236,15 +235,9 @@ func getMuxOptions(decoded map[string]string) *option.OutboundMultiplexOptions {
 }
 func getTransportOptions(decoded map[string]string) (*option.V2RayTransportOptions, error) {
 	var transportOptions option.V2RayTransportOptions
-	host, net, path := decoded["host"], decoded["net"], decoded["path"]
-	if net == "" {
-		net = decoded["type"]
-	}
+	host, net, path := decoded["host"], linkNetwork(decoded), decoded["path"]
 	if path == "" {
 		path = decoded["servicename"]
-	}
-	if net == "raw" || net == "" {
-		net = "tcp"
 	}
 	// fmoption.Printf("\n\nheaderType:%s, net:%s, type:%s\n\n", decoded["headerType"], net, decoded["type"])
 	// Xray raw TCP with the HTTP header (vless headerType=http, vmess net=tcp type=http) is
@@ -299,7 +292,7 @@ func getTransportOptions(decoded map[string]string) (*option.V2RayTransportOptio
 			if !strings.HasPrefix(path, "/") {
 				path = "/" + path
 			}
-			pathURL, err := url.Parse(path)
+			pathURL, err := url.Parse(escapeBadPercent(path))
 			if err != nil {
 				return &option.V2RayTransportOptions{}, err
 			}
@@ -328,7 +321,7 @@ func getTransportOptions(decoded map[string]string) (*option.V2RayTransportOptio
 			if !strings.HasPrefix(path, "/") {
 				path = "/" + path
 			}
-			pathURL, err := url.Parse(path)
+			pathURL, err := url.Parse(escapeBadPercent(path))
 			if err != nil {
 				return &option.V2RayTransportOptions{}, err
 			}
@@ -359,6 +352,8 @@ func getTransportOptions(decoded map[string]string) (*option.V2RayTransportOptio
 		decoded["alpn"] = "h3"
 		transportOptions.Type = C.V2RayTransportTypeQUIC
 
+	case "kcp":
+		return getKCPTransport(decoded), nil
 	case "xdrive":
 		return getXDriveTransport(decoded)
 	case "xhttp":
@@ -371,16 +366,8 @@ func getTransportOptions(decoded map[string]string) (*option.V2RayTransportOptio
 			},
 		}
 
-		if extra, ok := decoded["extra"]; ok {
-			x := XHTTPExtra{}
-			snakeExtra, err := xrayExtraToSnake([]byte(extra))
-			if err != nil {
-				return nil, err
-			}
-			err = json.Unmarshal(snakeExtra, &x)
-			if err != nil {
-				return nil, err
-			}
+		if extra := strings.TrimSpace(decoded["extra"]); extra != "" {
+			x := parseXHTTPExtra(extra)
 			transportOptions.XHTTPOptions.V2RayXHTTPBaseOptions = x.V2RayXHTTPBaseOptions
 			if transportOptions.XHTTPOptions.Host == "" {
 				transportOptions.XHTTPOptions.Host = host
@@ -560,6 +547,7 @@ func getDialerOptions(decoded map[string]string) option.DialerOptions {
 			TCPFastOpen: !fragment.Enabled && toBool(getOneOfN(decoded, "", "tfo", "tcp_fast_open"), false),
 		},
 		TLSFragment: fragment,
+		FinalMask:   kcpFinalMask(decoded),
 	}
 }
 

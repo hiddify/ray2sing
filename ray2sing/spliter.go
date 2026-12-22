@@ -131,7 +131,9 @@ func expandDecodedConfig(configs string) []string {
 		if err != nil {
 			configDecoded = config
 		}
-		configs2 = append(configs2, strings.Split(strings.ReplaceAll(configDecoded, "\r", "\n"), "\n")...)
+		for _, line := range strings.Split(strings.ReplaceAll(configDecoded, "\r", "\n"), "\n") {
+			configs2 = append(configs2, linksOfLine(line)...)
+		}
 	}
 
 	newConfigs := splitByPrefix(strings.Join(configs2, "\n"))
