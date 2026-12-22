@@ -12,7 +12,12 @@ import (
 )
 
 func decodeVmess(vmessConfig string) (map[string]string, error) {
-	if strings.Contains(vmessConfig, "@") && !strings.Contains(vmessConfig, "{") {
+	// the "@" of a server, not one of the name: vmess://BASE64#@channel
+	_, body, _ := strings.Cut(vmessConfig, "://")
+	if i := strings.IndexAny(body, "{?#"); i >= 0 {
+		body = body[:i]
+	}
+	if strings.Contains(body, "@") {
 		return decodeVmessURL(vmessConfig)
 	}
 	decodedData, name, err := vmessJSON(vmessConfig)

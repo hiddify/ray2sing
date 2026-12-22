@@ -79,7 +79,9 @@ func linksOfLine(line string) []string {
 
 var (
 	hostPort       = regexp.MustCompile(`@\s*(\[[0-9a-fA-F:.%]+\]|[^\s@/?#\[\]]+)\s*:\s*([0-9]+(?:[-,][0-9]+)*)\s*(?:[/?&]|$)`)
+	namedHostPort  = regexp.MustCompile(`@\s*(\[[0-9a-fA-F:.%]+\]|[^\s@/?#\[\]]+)\s*:\s*([0-9]+(?:[-,][0-9]+)*)\s*(?:[/?&#]|$)`) // the same, before a name too
 	badPercent     = regexp.MustCompile(`%(?:[^0-9a-fA-F]|[0-9a-fA-F][^0-9a-fA-F]|[0-9a-fA-F]?$)`)
+	portAtEnd      = regexp.MustCompile(`:[0-9]+$`)
 	authorityBreak = regexp.MustCompile(`[/?&]`)
 )
 
@@ -113,6 +115,29 @@ func escapeUserInfo(user string) string {
 	return out.String()
 }
 
+// passwordSchemes are the links that are of no use without a password.
+var passwordSchemes = map[string]bool{
+	"trojan": true, "strojan": true, "ss": true, "hysteria2": true, "hy2": true, "tuic": true, "juicity": true,
+	"anytls": true, "snell": true, "naive": true, "naive+https": true, "naive+quic": true, "ssh": true, "mieru": true,
+}
+
+// isPasswordStart reports whether text, what a link has before its first "#", can only be the start of
+// a password with a "#" in it. When it may be a server (example.com, pw@example.com, [::1], host:443, or
+// base64 of all of it) it is taken as one: else the name of the link would become its server, and the
+// password would be sent there.
+func isPasswordStart(scheme, text string) bool {
+	if text == "" || !passwordSchemes[scheme] {
+		return false
+	}
+	if scheme == "ss" {
+		if decoded, err := decodeBase64FaultTolerant(text); err == nil && strings.Contains(decoded, "@") {
+			return false
+		}
+	}
+	last := text[strings.LastIndex(text, "@")+1:]
+	return !strings.ContainsAny(last, ".[") && !portAtEnd.MatchString(last)
+}
+
 // repairAuthority writes the user, host and port of a link as a URL has them: a password with "#",
 // "/", "?", "@" or a raw "%", spaces around the host or the port, and "&" where "?" has to be.
 func repairAuthority(link string) string {
@@ -128,8 +153,10 @@ func repairAuthority(link string) string {
 	at := hostPort.FindStringSubmatchIndex(before)
 	switch {
 	case at == nil && named && strings.IndexAny(before, "?") < 0:
-		// no server before the "#": it is one of the password when a server comes after it
-		if at = hostPort.FindStringSubmatchIndex(rest); at == nil {
+		// the "#" is one of the password when no server comes before it and one comes after it; else it
+		// starts the name, which may have an "@" too ("join @channel:2")
+		if at = namedHostPort.FindStringSubmatchIndex(rest); at == nil || at[0] <= len(before) ||
+			!isPasswordStart(scheme, before) || strings.ContainsAny(rest[len(before):at[0]], " \t") {
 			return link
 		}
 		after := rest[at[5]:]
@@ -139,7 +166,7 @@ func repairAuthority(link string) string {
 		return link
 	case at[0] >= end && strings.Contains(before[:end], "@"):
 		return link // the match is in the path or the query of a link that has its server
-	case at[0] >= end && regexp.MustCompile(`:[0-9]+$`).MatchString(before[:end]):
+	case at[0] >= end && portAtEnd.MatchString(before[:end]):
 		return link
 	}
 	// the last "@" before the server: a password may have one, and the match is of the first

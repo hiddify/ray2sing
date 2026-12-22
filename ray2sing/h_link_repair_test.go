@@ -49,6 +49,7 @@ func TestH_LinksInText(t *testing.T) {
 func TestH_LinkServerRepair(t *testing.T) {
 	for link, password := range map[string]string{
 		"trojan://p@ss#w@203.0.113.2:443?type=tcp#n": "p@ss#w",
+		"trojan://p#w@203.0.113.2:443#n":             "p#w",
 		"trojan://p%ss@203.0.113.2:443?type=tcp#n":   "p%ss",
 		"trojan://p%ss@203.0.113.2#n":                "p%ss",
 		"trojan://p%40ss@203.0.113.2:443#n":          "p@ss",
@@ -66,6 +67,9 @@ func TestH_LinkServerRepair(t *testing.T) {
 		require.Equal(t, "203.0.113.2", options.Server, link)
 		require.EqualValues(t, 443, options.ServerPort, link)
 	}
+	out := readAll(t, "trojan://p#w@203.0.113.2:443#@chan:1", 1)[0]
+	require.Equal(t, "@chan:1 § 0", out.Tag)
+	require.Equal(t, "203.0.113.2", out.Options.(*T.TrojanOutboundOptions).Server)
 	// the "@" of a name or a path is no server
 	for _, link := range []string{
 		"vless://" + testUUID + "@example.com:443?type=ws#by @chan:123",
@@ -73,6 +77,24 @@ func TestH_LinkServerRepair(t *testing.T) {
 		"vless://" + testUUID + "@[2001:db8::1]:443?type=ws#n",
 	} {
 		require.Equal(t, testUUID, readAll(t, link, 1)[0].Options.(*T.VLESSOutboundOptions).UUID, link)
+	}
+}
+
+// A name with "@channel:2" in it became the server of the link, and its password was sent there.
+func TestH_NameIsNoServer(t *testing.T) {
+	const name = "#join @channel:2"
+	for _, link := range []string{
+		"trojan://pw@example.com" + name, "hysteria2://pw@example.com/" + name, "hysteria2://example.com:443" + name,
+		"anytls://pw@example.com" + name, "ssh://u:p@example.com" + name, "naive+https://u:p@example.com" + name,
+		"vless://" + testUUID + "@example.com" + name, "socks5://example.com" + name, "socks://example.com:1080" + name,
+		"ss://" + b64("aes-256-gcm:pw") + "@example.com" + name, "ss://" + b64("aes-256-gcm:pw@example.com:443") + name,
+		"trojan://pw@example.com#@channel:2", "trojan://pw@example.com#a@channel.com:80",
+		"vmess://" + b64(`{"add":"example.com","port":443,"id":"`+testUUID+`","ps":"join @channel:2"}`) + "#@channel:2",
+		"vmess://" + b64(`{"add":"example.com","port":443,"id":"`+testUUID+`"}`) + name,
+	} {
+		out := readAll(t, link, 1)[0]
+		require.Contains(t, out.Tag, "@channel", link)
+		require.Equal(t, "example.com", out.Options.(T.ServerOptionsWrapper).TakeServerOptions().Server, link)
 	}
 }
 
