@@ -1,8 +1,10 @@
 package ray2sing
 
 import (
+	"errors"
 	"net"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -20,11 +22,9 @@ func ShadowsocksSingbox(shadowsocksUrl string) (*T.Outbound, error) {
 
 	decoded := u.Params
 
-	defaultMethod := u.Username
-	pass := u.Password
-	if u.Password == "" {
-		pass = u.Username
-		defaultMethod = "none"
+	defaultMethod, pass, err := shadowsocksUser(u)
+	if err != nil {
+		return nil, err
 	}
 
 	// SIP002: plugin=<name>;<opts>, e.g. "v2ray-plugin;mode=websocket;path=/p;host=h;tls"
@@ -60,6 +60,37 @@ func ShadowsocksSingbox(shadowsocksUrl string) (*T.Outbound, error) {
 		Tag:     u.Name,
 		Options: options,
 	}, nil
+}
+
+// shadowsocksUser gives the method and the password of a SIP002 link, whose user part is
+// method:password, as it is or in base64. ParseUrl leaves the base64 of many passwords alone (one
+// with "." or "?", or in the URL alphabet), as it can not know that a user part must be one of a
+// method; here it must. A user part with no method is an error: it was read as method none, which
+// sends the traffic to the server's address unencrypted, and only a link that says none asks for that.
+func shadowsocksUser(u *UrlSchema) (method string, password string, err error) {
+	if u.Password != "" {
+		return u.Username, u.Password, nil
+	}
+	user := u.Username
+	if !strings.Contains(user, ":") && !isShadowsocksNone(user) {
+		if decoded, err := decodeBase64FaultTolerant(strings.TrimRight(user, "=")); err == nil {
+			user = strings.TrimSpace(decoded)
+		}
+	}
+	method, password, _ = strings.Cut(user, ":")
+	if isShadowsocksNone(method) {
+		return method, password, nil
+	}
+	if password == "" || !shadowsocksMethod.MatchString(method) {
+		return "", "", errors.New("the user part is not method:password")
+	}
+	return method, password, nil
+}
+
+var shadowsocksMethod = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9_-]*$")
+
+func isShadowsocksNone(method string) bool {
+	return strings.EqualFold(method, "none") || strings.EqualFold(method, "plain")
 }
 
 // parseLegacyShadowsocks reads the pre-SIP002 form ss://BASE64(method:password@host:port)#name,

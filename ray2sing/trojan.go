@@ -25,13 +25,19 @@ func TrojanSingbox(trojanURL string) (*T.Outbound, error) {
 		tlsOptions.TLS.Reality = getRealityOptions(decoded)
 	}
 
+	// trojan has no user name: a raw ":" is a part of the password
+	password := u.Username
+	if u.Password != "" {
+		password += ":" + u.Password
+	}
+
 	return &T.Outbound{
 		Tag:  u.Name,
 		Type: "trojan",
 		Options: &T.TrojanOutboundOptions{
 			DialerOptions:               getDialerOptions(decoded),
 			ServerOptions:               u.GetServerOption(),
-			Password:                    u.Username,
+			Password:                    password,
 			OutboundTLSOptionsContainer: tlsOptions,
 			Transport:                   transportOptions,
 			Multiplex:                   getMuxOptions(decoded),

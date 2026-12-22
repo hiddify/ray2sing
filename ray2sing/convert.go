@@ -188,15 +188,19 @@ func generateConfig(input string, useXrayWhenPossible bool) (options *option.Opt
 		detourTag := ""
 		config = unescapeHTMLAmpersand(config)
 		failures.Lines++
-		read := counter
+		read, readOutbounds, readEndpoints := counter, len(outbounds), len(endpoints)
+		lineIPv6 := make(map[string]bool)
+		brokenChain := false
 		var lineFailures NoOutboundsError
 		fail := func(chain string, err error, secrets ...string) {
 			failures.add(chain, err, secrets...)
 			lineFailures.add(chain, err, secrets...)
+			// text after the " -> " is a part of the name; a link there is a hop of the chain
+			brokenChain = linkScheme(chain) != TextLine
 		}
 
 		chains := strings.Split(expandLinks(config), " -> ")
-		for i := len(chains) - 1; i >= 0; i-- {
+		for i := len(chains) - 1; i >= 0 && !brokenChain; i-- {
 			chain1 := chains[i]
 
 			// fmt.Printf("%s", chain)
@@ -226,13 +230,10 @@ func generateConfig(input string, useXrayWhenPossible bool) (options *option.Opt
 			}
 
 			if carried, declared := ipv6Hint(chain); declared {
-				if declaredIPv6 == nil {
-					declaredIPv6 = make(map[string]bool)
-				}
 				if outend.outbound != nil {
-					declaredIPv6[outend.outbound.Tag+" § "+strconv.Itoa(counter)] = carried
+					lineIPv6[outend.outbound.Tag+" § "+strconv.Itoa(counter)] = carried
 				} else if outend.endpoint != nil {
-					declaredIPv6[outend.endpoint.Tag+" § "+strconv.Itoa(counter)] = carried
+					lineIPv6[outend.endpoint.Tag+" § "+strconv.Itoa(counter)] = carried
 				}
 			}
 			if outend.outbound != nil {
@@ -268,8 +269,20 @@ func generateConfig(input string, useXrayWhenPossible bool) (options *option.Opt
 			counter += 1
 
 		}
+		if brokenChain {
+			// without one of its hops a chain connects another way than its link says, such as straight
+			// from the user's address to a server meant to see the hop's: the whole line is left out
+			outbounds, endpoints, counter = outbounds[:readOutbounds], endpoints[:readEndpoints], read
+		}
 		if counter == read {
 			skipped.add(&lineFailures)
+			continue
+		}
+		for tag, carried := range lineIPv6 {
+			if declaredIPv6 == nil {
+				declaredIPv6 = make(map[string]bool)
+			}
+			declaredIPv6[tag] = carried
 		}
 
 	}

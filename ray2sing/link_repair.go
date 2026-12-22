@@ -80,22 +80,28 @@ func linksOfLine(line string) []string {
 var (
 	hostPort       = regexp.MustCompile(`@\s*(\[[0-9a-fA-F:.%]+\]|[^\s@/?#\[\]]+)\s*:\s*([0-9]+(?:[-,][0-9]+)*)\s*(?:[/?&]|$)`)
 	namedHostPort  = regexp.MustCompile(`@\s*(\[[0-9a-fA-F:.%]+\]|[^\s@/?#\[\]]+)\s*:\s*([0-9]+(?:[-,][0-9]+)*)\s*(?:[/?&#]|$)`) // the same, before a name too
-	badPercent     = regexp.MustCompile(`%(?:[^0-9a-fA-F]|[0-9a-fA-F][^0-9a-fA-F]|[0-9a-fA-F]?$)`)
 	portAtEnd      = regexp.MustCompile(`:[0-9]+$`)
 	authorityBreak = regexp.MustCompile(`[/?&]`)
 )
 
-// escapeBadPercent writes a "%" that starts no escape as "%25".
+// escapeBadPercent writes a "%" that starts no escape as "%25". It goes over the text once: rebuilt for
+// each "%", a link of a few hundred KB of them took minutes.
 func escapeBadPercent(text string) string {
-	for from := 0; ; {
-		at := badPercent.FindStringIndex(text[from:])
-		if at == nil {
-			return text
-		}
-		i := from + at[0]
-		text = text[:i] + "%25" + text[i+1:]
-		from = i + 3
+	if !strings.Contains(text, "%") {
+		return text
 	}
+	var out strings.Builder
+	for i := 0; i < len(text); i++ {
+		out.WriteByte(text[i])
+		if text[i] == '%' && !(i+2 < len(text) && isHexDigit(text[i+1]) && isHexDigit(text[i+2])) {
+			out.WriteString("25")
+		}
+	}
+	return out.String()
+}
+
+func isHexDigit(c byte) bool {
+	return c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F'
 }
 
 // escapeUserInfo escapes what may not be in the user part of a URL, and keeps the escapes it has.

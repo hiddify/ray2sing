@@ -88,6 +88,24 @@ func setAwg3Option(awg *T.AwgOptions, key, value string) bool {
 	return true
 }
 
+// parsePrefixes reads the comma separated addresses of a link or a .conf. A bare address is that one
+// address, /32 or /128 for IPv6, as wg-quick reads it; an empty item (a comma at the end) is none.
+func parsePrefixes(raw string) (badoption.Listable[netip.Prefix], error) {
+	var out []netip.Prefix
+	for _, s := range splitList(raw) {
+		p, err := netip.ParsePrefix(s)
+		if err != nil {
+			addr, err2 := netip.ParseAddr(s)
+			if err2 != nil {
+				return nil, fmt.Errorf("invalid %s: %w", raw, err)
+			}
+			p = netip.PrefixFrom(addr, addr.BitLen())
+		}
+		out = append(out, p)
+	}
+	return badoption.Listable[netip.Prefix](out), nil
+}
+
 func AWGSingboxTxt(content string) (*T.Endpoint, error) {
 
 	var (
@@ -139,13 +157,11 @@ func AWGSingboxTxt(content string) (*T.Endpoint, error) {
 				mtu = uint32(v)
 
 			case "Address":
-				for _, add := range strings.Split(val, ",") {
-					pfx, err := netip.ParsePrefix(strings.TrimSpace(add))
-					if err != nil {
-						return nil, fmt.Errorf("invalid Address: %w", err)
-					}
-					addresses = append(addresses, pfx)
+				prefixes, err := parsePrefixes(val)
+				if err != nil {
+					return nil, fmt.Errorf("invalid Address: %w", err)
 				}
+				addresses = append(addresses, prefixes...)
 			case "Jc":
 				jc, _ = strconv.Atoi(val)
 			case "Jmin":
@@ -191,13 +207,11 @@ func AWGSingboxTxt(content string) (*T.Endpoint, error) {
 				peer.PresharedKey = val
 
 			case "AllowedIPs":
-				for _, ip := range strings.Split(val, ",") {
-					pfx, err := netip.ParsePrefix(strings.TrimSpace(ip))
-					if err != nil {
-						return nil, fmt.Errorf("invalid AllowedIPs: %w", err)
-					}
-					peer.AllowedIPs = append(peer.AllowedIPs, pfx)
+				prefixes, err := parsePrefixes(val)
+				if err != nil {
+					return nil, fmt.Errorf("invalid AllowedIPs: %w", err)
 				}
+				peer.AllowedIPs = append(peer.AllowedIPs, prefixes...)
 
 			case "Endpoint":
 				host, portStr, err := net.SplitHostPort(val)
@@ -331,25 +345,6 @@ func AWGSingbox(raw string) (*T.Endpoint, error) {
 			return i
 		}
 		return 0
-	}
-
-	parsePrefixes := func(raw string) (badoption.Listable[netip.Prefix], error) {
-		var out []netip.Prefix
-		for _, s := range strings.Split(raw, ",") {
-			if s != "" {
-				p, err := netip.ParsePrefix(strings.TrimSpace(s))
-				if err != nil {
-					// a bare address is that one address: /32, or /128 for IPv6
-					addr, err2 := netip.ParseAddr(strings.TrimSpace(s))
-					if err2 != nil {
-						return nil, fmt.Errorf("invalid %s: %w", raw, err)
-					}
-					p = netip.PrefixFrom(addr, addr.BitLen())
-				}
-				out = append(out, p)
-			}
-		}
-		return badoption.Listable[netip.Prefix](out), nil
 	}
 
 	addresses, err := parsePrefixes(getOneOfN(u.Params, "", "ip", "address", "localaddress"))
