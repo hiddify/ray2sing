@@ -11,17 +11,27 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-    - name: Set up Go
-      uses: actions/setup-go@v3
-      with:
-        go-version: 1.21
-      id: go
-
     - name: Check out code
-      uses: actions/checkout@v3
+      uses: actions/checkout@v4
+      with:
+        path: ray2sing
 
-    - name: Get dependencies
-      run: go mod download
+    # go.mod reads sing-box and its forks from beside this repository, as in hiddify-core
+    - name: Check out hiddify-sing-box
+      uses: actions/checkout@v4
+      with:
+        repository: hiddify/hiddify-sing-box
+        ref: v5
+        path: hiddify-sing-box
+        submodules: recursive
+
+    - name: Set up Go
+      uses: actions/setup-go@v5
+      with:
+        go-version-file: ray2sing/go.mod
+        cache-dependency-path: ray2sing/go.sum
 
     - name: Run tests
-      run: go test ./...
+      working-directory: ray2sing
+      # sing-box reaches into the runtime, which the linker refuses without this
+      run: go test -ldflags=-checklinkname=0 ./...
