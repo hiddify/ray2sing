@@ -52,7 +52,8 @@ import (
 //     masque:// links.
 //   - mtu (1280), workers, udp_timeout, license, recreate.
 //
-// A server of auto, default, random, auto4 or auto6 leaves the choice to the endpoint. Durations
+// A server of auto, default, random, auto4 or auto6 leaves the choice to the endpoint. In the Hiddify
+// app the address is always left to it, and the port is the one searched or dialed. Durations
 // are Go durations, or seconds.
 
 var warpModes = map[string]string{"wg": "wg", "wireguard": "wg", "awg": "awg", "masque": "masque", "auto": "auto"}

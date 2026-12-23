@@ -225,6 +225,7 @@ func generateConfig(input string, useXrayWhenPossible bool) (options *option.Opt
 					fail(chain, err, chain1, config)
 					continue
 				}
+				limitHandshakePorts(outend, via)
 				outbounds = append(outbounds, helperOutbounds...)
 				endpoints = append(endpoints, helperEndpoints...)
 			}

@@ -22,7 +22,8 @@ import (
 //
 //	  - key, peer: the device's private key and the endpoint's public key (base64 DER).
 //	  - addr, addr6: the tunnel addresses. endpoint, endpoint6: the HTTP/3 endpoints; cfdef: the
-//	    HTTP/2 endpoint (Cloudflare's when missing).
+//	    HTTP/2 endpoint (Cloudflare's when missing). The scanner looks for the address, on
+//	    the port the link gives unless it is 443, the default.
 //	  - transport (or vhttp): h3, h2 or auto. sni: the TLS server name. split: split the
 //	    ClientHello (HTTP/2).
 //	  - inner: a masque:// link run through this one (MASQUE in MASQUE).

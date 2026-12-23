@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -56,6 +57,9 @@ func isWARPMasque(options *T.MASQUEOutboundOptions) bool {
 // masqueAsWARP is the warp endpoint of a masque:// link to WARP, with the link's settings.
 func masqueAsWARP(tag string, options *T.MASQUEOutboundOptions) *T.Endpoint {
 	device := options.Device
+	if options.Scanner != nil && options.Scanner.Enabled && len(options.Scanner.Ports) == 0 {
+		options.Scanner.Ports = masqueLinkPorts(device)
+	}
 	warp := &T.WARPEndpointOptions{
 		DialerOptions:    options.DialerOptions,
 		UniqueIdentifier: masqueWARPIdentifier(options),
@@ -130,4 +134,27 @@ func masqueLinkEndpoint(device *T.MASQUEDeviceOptions) (string, uint16) {
 		return host, uint16(value)
 	}
 	return "", 0
+}
+
+// masqueLinkPorts are the ports of the link's endpoints, for the scanner to search: it picks the
+// address, not the port. None when every one is 443, MASQUE's default, which links write whether
+// it was chosen or not: UDP 443 is often blocked, and the scanner's other ports get through.
+func masqueLinkPorts(device *T.MASQUEDeviceOptions) []uint16 {
+	if device == nil {
+		return nil
+	}
+	var ports []uint16
+	for _, endpoint := range []string{device.EndpointV4, device.EndpointV6, device.EndpointH2V4, device.EndpointH2V6} {
+		_, text, err := net.SplitHostPort(endpoint)
+		if err != nil {
+			continue
+		}
+		if port, err := strconv.ParseUint(text, 10, 16); err == nil && port != 0 && !slices.Contains(ports, uint16(port)) {
+			ports = append(ports, uint16(port))
+		}
+	}
+	if len(ports) == 1 && ports[0] == 443 {
+		return nil
+	}
+	return ports
 }

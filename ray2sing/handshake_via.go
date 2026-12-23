@@ -18,7 +18,8 @@ import (
 // and the traffic goes direct. The value is
 //
 //   - a two-letter region such as DE: Psiphon in that region (it has to reach the Cloudflare node
-//     this line reaches; from Iran, DE does);
+//     this line reaches; from Iran, DE does). The scanner then keeps to the ports
+//     Psiphon's servers carry, 443 and 8443 (limitHandshakePorts);
 //   - a socks5:// (or socks://) or http:// URL: that proxy, which has to carry UDP;
 //   - nat64, or nat64:<countries and /96 prefixes> (Aether 2d47330): no helper at all. The
 //     handshake goes through a MASQUE tunnel over HTTP/2 that is dialed through a public NAT64
@@ -249,4 +250,30 @@ func handshakeHelpers(via string, identity string, outend *OutEnd, counter *int)
 		}
 	}
 	return outbounds, endpoints, first, nil
+}
+
+// psiphonMASQUEPorts are the UDP ports of WARP's MASQUE endpoints that Psiphon's servers carry;
+// they drop the others (500, 1701, 4443, 4500, 8095), and a handshake there gets no answer.
+var psiphonMASQUEPorts = []uint16{443, 8443}
+
+// limitHandshakePorts keeps the scanner of outend's tunnel to the ports the helper via carries.
+// The scanner probes from this line, so it would settle on ports the handshake cannot use. Ports
+// the link names itself, and auto mode, whose scanner looks for WireGuard too, are left alone.
+func limitHandshakePorts(outend *OutEnd, via string) {
+	if len(via) != 2 || !isLetters(via) { // only a region is Psiphon
+		return
+	}
+	var scanner *T.WARPScannerOptions
+	if outend.endpoint != nil {
+		if options, ok := outend.endpoint.Options.(*T.WARPEndpointOptions); ok && options.Mode == "masque" && options.ServerPort == 0 {
+			scanner = options.Scanner
+		}
+	} else if outend.outbound != nil {
+		if options, ok := outend.outbound.Options.(*T.MASQUEOutboundOptions); ok {
+			scanner = options.Scanner
+		}
+	}
+	if scanner != nil && len(scanner.Ports) == 0 {
+		scanner.Ports = append(scanner.Ports, psiphonMASQUEPorts...)
+	}
 }
