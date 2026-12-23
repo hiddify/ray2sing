@@ -161,14 +161,21 @@ func parseCipherSuites(value string) []string {
 }
 
 // parsePinnedCertSHA256 parses Xray's pinnedPeerCertSha256: comma separated hex SHA256 of the server certificate.
+// Hysteria's pinSHA256 is one such hash, whose bytes may be separated by ":" or "-".
 func parsePinnedCertSHA256(pins string) badoption.Listable[[]byte] {
 	var hashes badoption.Listable[[]byte]
 	for _, pin := range strings.Split(pins, ",") {
-		if hash, err := hex.DecodeString(strings.ReplaceAll(strings.TrimSpace(pin), ":", "")); err == nil && len(hash) == 32 {
+		if hash, err := hex.DecodeString(strings.NewReplacer(":", "", "-", "").Replace(strings.TrimSpace(pin))); err == nil && len(hash) == 32 {
 			hashes = append(hashes, hash)
 		}
 	}
 	return hashes
+}
+
+// linkInsecure tells whether a link asks not to check the server's certificate: insecure or allowInsecure (Xray's
+// name), as 1 or true.
+func linkInsecure(decoded map[string]string) bool {
+	return toBool(decoded["insecure"], false) || toBool(decoded["allowinsecure"], false)
 }
 
 func getTricksOptions(decoded map[string]string) *option.TLSTricksOptions {

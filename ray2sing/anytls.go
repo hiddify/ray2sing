@@ -24,7 +24,7 @@ func AnyTLSSingbox(anytlsURL string) (*T.Outbound, error) {
 	tls := &T.OutboundTLSOptions{
 		Enabled:    true,
 		ServerName: sni,
-		Insecure:   toBool(decoded["insecure"], false) || toBool(decoded["allowinsecure"], false),
+		Insecure:   linkInsecure(decoded),
 	}
 	if fp := decoded["fp"]; fp != "" {
 		tls.UTLS = &T.OutboundUTLSOptions{Enabled: true, Fingerprint: fp}

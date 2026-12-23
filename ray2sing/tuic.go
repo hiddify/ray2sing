@@ -43,7 +43,7 @@ func TuicSingbox(tuicUrl string) (*T.Outbound, error) {
 					Enabled:    true,
 					DisableSNI: decoded["sni"] == "",
 					ServerName: decoded["sni"],
-					Insecure:   decoded["allowinsecure"] == "1" || decoded["insecure"] == "1",
+					Insecure:   linkInsecure(decoded),
 					ALPN:       strings.Split(getOneOfN(decoded, "h3,spdy/3.1", "alpn"), ","),
 					ECH:        ECHOpts,
 				},

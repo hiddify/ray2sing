@@ -46,20 +46,23 @@ func Hysteria2Singbox(hysteria2Url string) (*T.Outbound, error) {
 	}
 	opts := &T.Hysteria2OutboundOptions{
 		ServerOptions: u.GetServerOption(),
-		ServerPorts:   u.PortRanges,
+		ServerPorts:   hysteriaServerPorts(u),
 		Obfs:          ObfsOpts,
 		Password:      pass,
 		OutboundTLSOptionsContainer: T.OutboundTLSOptionsContainer{
 			TLS: &T.OutboundTLSOptions{
 				Enabled:    true,
-				Insecure:   decoded["insecure"] == "1",
+				Insecure:   linkInsecure(decoded),
 				DisableSNI: isIPOnly(SNI),
 				ServerName: SNI,
 				ECH:        ECHOpts,
+				// the pin, Hysteria's pinSHA256 or Xray's pcs, checks the server even when the link is insecure
+				CertificateSHA256: parsePinnedCertSHA256(getOneOfN(decoded, "", "pinSHA256", "pcs")),
 			},
 		},
 		// TurnRelay: turnRelay,
 	}
+	opts.HopInterval, opts.HopIntervalMax = parseHopInterval(decoded["hopinterval"])
 	if err := applyHysteria2FinalMask(hysteria2Url, opts); err != nil {
 		return nil, err
 	}

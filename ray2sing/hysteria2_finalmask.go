@@ -23,6 +23,11 @@ type xrayQuicParams struct {
 	KeepAlivePeriod         int64            `json:"keepAlivePeriod"`
 	DisablePathMTUDiscovery bool             `json:"disablePathMTUDiscovery"`
 	DisableChromeParrot     bool             `json:"disableChromeParrot"`
+	// UDPHop is port hopping as Xray wrote it before it became the udphop mask
+	UDPHop *struct {
+		Ports    any `json:"ports"`
+		Interval any `json:"interval"`
+	} `json:"udpHop"`
 }
 
 type xrayHysteriaFinalMask struct {
@@ -36,7 +41,8 @@ type xrayHysteriaFinalMask struct {
 // both in fm and in the standard obfs= parameter. The fm mask is applied on the dialer socket
 // (see applyFinalMask), so the outbound's own obfs is dropped, or salamander would run twice.
 //
-// quicParams is not a mask: its congestion and QUIC settings become hysteria2 options.
+// quicParams is not a mask: its congestion and QUIC settings become hysteria2 options, as does
+// its udpHop, the older form of the udphop mask.
 func applyHysteria2FinalMask(link string, opts *T.Hysteria2OutboundOptions) error {
 	content, err := finalMaskParam(link)
 	if err != nil || strings.TrimSpace(content) == "" {
@@ -46,10 +52,14 @@ func applyHysteria2FinalMask(link string, opts *T.Hysteria2OutboundOptions) erro
 	if err := sjson.Unmarshal([]byte(content), &fm); err != nil {
 		return nil
 	}
+	hopMask := false
 	for _, mask := range fm.UDP {
-		if strings.EqualFold(mask.Type, "salamander") {
+		switch strings.ToLower(mask.Type) {
+		case "salamander":
 			opts.Obfs = nil
-			break
+		case "udphop": // the mask hops, on the dialer socket
+			hopMask = true
+			opts.ServerPorts, opts.HopInterval, opts.HopIntervalMax = nil, 0, 0
 		}
 	}
 	q := fm.QuicParams
@@ -74,6 +84,12 @@ func applyHysteria2FinalMask(link string, opts *T.Hysteria2OutboundOptions) erro
 		return E.New("fm quicParams: unknown congestion ", q.Congestion)
 	}
 	opts.DownMbps = down
+	if q.UDPHop != nil && !hopMask {
+		if ports := parsePortRanges(jsonText(q.UDPHop.Ports)); ports != nil {
+			opts.ServerPorts = ports
+			opts.HopInterval, opts.HopIntervalMax = parseHopInterval(jsonText(q.UDPHop.Interval))
+		}
+	}
 	if profile := strings.ToLower(q.BbrProfile); profile != "" {
 		opts.BBRProfile = profile
 	}
@@ -86,6 +102,17 @@ func applyHysteria2FinalMask(link string, opts *T.Hysteria2OutboundOptions) erro
 	opts.DisablePathMTUDiscovery = opts.DisablePathMTUDiscovery || q.DisablePathMTUDiscovery
 	opts.DisableChromeParrot = opts.DisableChromeParrot || q.DisableChromeParrot
 	return nil
+}
+
+// jsonText is a JSON string or number as text.
+func jsonText(value any) string {
+	switch value := value.(type) {
+	case string:
+		return value
+	case float64:
+		return strconv.FormatFloat(value, 'f', -1, 64)
+	}
+	return ""
 }
 
 // xrayBandwidthMbps converts an Xray Bandwidth ("100 mbps", "1g", a number of bytes per second)

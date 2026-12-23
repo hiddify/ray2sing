@@ -132,16 +132,8 @@ func extractPortRanges(inputURL string) (string, []string) {
 	if !strings.ContainsAny(portSpec, ",-") || !portListRegex.MatchString(portSpec) {
 		return inputURL, nil
 	}
-	var ranges []string
-	for _, part := range strings.Split(portSpec, ",") {
-		bounds := strings.SplitN(part, "-", 2)
-		if len(bounds) == 1 {
-			bounds = append(bounds, bounds[0])
-		}
-		ranges = append(ranges, bounds[0]+":"+bounds[1])
-	}
 	firstPort := strings.SplitN(strings.SplitN(portSpec, ",", 2)[0], "-", 2)[0]
-	return inputURL[:authStart] + authority[:colon+1] + firstPort + inputURL[authEnd:], ranges
+	return inputURL[:authStart] + authority[:colon+1] + firstPort + inputURL[authEnd:], parsePortRanges(portSpec)
 }
 
 func normalizeStr(ss string) string {
