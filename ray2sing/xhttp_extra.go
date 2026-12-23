@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/url"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/sagernet/sing-box/option"
@@ -38,6 +39,9 @@ func snakeKeys(value any) any {
 			}
 			out[key] = snakeKeys(item)
 		}
+		if params, ok := out["h2_params"].(map[string]any); ok {
+			h2Durations(params)
+		}
 		return out
 	case []any:
 		for i, item := range value {
@@ -45,6 +49,15 @@ func snakeKeys(value any) any {
 		}
 	}
 	return value
+}
+
+// h2Durations writes the durations of Xray's h2Params, numbers of nanoseconds, as sing-box takes them.
+func h2Durations(params map[string]any) {
+	for _, key := range []string{"send_ping_timeout", "ping_timeout", "write_byte_timeout"} {
+		if nanoseconds, ok := params[key].(float64); ok {
+			params[key] = time.Duration(nanoseconds).String()
+		}
+	}
 }
 
 // camelToSnake turns xPaddingKey into x_padding_key, noGRPCHeader into no_grpc_header and

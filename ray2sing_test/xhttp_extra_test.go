@@ -35,3 +35,13 @@ func TestXHTTPExtraSnakeCase(t *testing.T) {
 		url.QueryEscape(extra)+"#t")
 	wantAll(t, got, `"x_padding_key":"k1"`, `"x_padding_method":"tokenish"`, `"x_padding_obfs_mode":true`)
 }
+
+// Xray's h2Params, with its durations in nanoseconds, for the upload and for the download.
+func TestXHTTPExtraH2Params(t *testing.T) {
+	extra := `{"xPaddingKey":"k1","h2Params":{"MaxReceiveBufferPerStream":1048576,"SendPingTimeout":45000000000,"StrictMaxConcurrentRequests":true},` +
+		`"downloadSettings":{"address":"dl.example.com","port":8443,"xhttpSettings":{"path":"/down","h2Params":{"maxReadFrameSize":32768}}}}`
+	got := convert(t, "vless://bf000d23-0752-40b4-affe-68f7707a9661@example.com:443?type=xhttp&mode=stream-up&security=tls&sni=example.com&path=%2Fx&extra="+
+		url.QueryEscape(extra)+"#t")
+	wantAll(t, got, `"x_padding_key":"k1"`, `"max_receive_buffer_per_stream":1048576`, `"send_ping_timeout":"45s"`,
+		`"strict_max_concurrent_requests":true`, `"max_read_frame_size":32768`)
+}
