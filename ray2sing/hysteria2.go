@@ -22,15 +22,7 @@ func Hysteria2Singbox(hysteria2Url string) (*T.Outbound, error) {
 		}
 	}
 
-	valECH, hasECH := decoded["ech"]
-	hasECH = hasECH && (valECH != "0")
-	var ECHOpts *T.OutboundECHOptions
-	ECHOpts = nil
-	if hasECH {
-		ECHOpts = &T.OutboundECHOptions{
-			Enabled: hasECH,
-		}
-	}
+	ECHOpts := linkECHOptions(decoded["ech"], decoded["echqueryservername"])
 
 	SNI := decoded["sni"]
 	if SNI == "" {
@@ -57,7 +49,7 @@ func Hysteria2Singbox(hysteria2Url string) (*T.Outbound, error) {
 				ServerName: SNI,
 				ECH:        ECHOpts,
 				// the pin, Hysteria's pinSHA256 or Xray's pcs, checks the server even when the link is insecure
-				CertificateSHA256: parsePinnedCertSHA256(getOneOfN(decoded, "", "pinSHA256", "pcs")),
+				CertificateSHA256: parsePinnedCertSHA256(decoded["pinsha256"] + "," + decoded["pcs"]),
 			},
 		},
 		// TurnRelay: turnRelay,

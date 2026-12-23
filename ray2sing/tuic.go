@@ -14,15 +14,7 @@ func TuicSingbox(tuicUrl string) (*T.Outbound, error) {
 		return nil, err
 	}
 	decoded := u.Params
-	valECH, hasECH := decoded["ech"]
-	hasECH = hasECH && (valECH != "0")
-	var ECHOpts *T.OutboundECHOptions
-	ECHOpts = nil
-	if hasECH {
-		ECHOpts = &T.OutboundECHOptions{
-			Enabled: hasECH,
-		}
-	}
+	ECHOpts := linkECHOptions(decoded["ech"], decoded["echqueryservername"])
 	// turnRelay, err := ParseTurnURL(decoded["relay"])
 	// if err != nil {
 	// 	return nil, err

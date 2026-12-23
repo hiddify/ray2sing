@@ -43,3 +43,25 @@ func TestQUICLinksInsecure(t *testing.T) {
 		}
 	}
 }
+
+// Hysteria2 and TUIC links kept only that ECH is on, not its config, and took an empty or false ech= as on.
+func TestQUICLinksECH(t *testing.T) {
+	for _, scheme := range []string{"hysteria2", "tuic"} {
+		for ech, want := range map[string]string{"": "off", "0": "off", "false": "off", "1": "on", "AEX%2BDQBBzQAgACA": "config"} {
+			out, err := processSingleConfig(scheme+"://user:pass@192.0.2.1:443?sni=example.com&ech="+ech, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			options := out.outbound.Options.(T.OutboundTLSOptionsWrapper).TakeOutboundTLSOptions().ECH
+			got := "off"
+			if options != nil && len(options.Config) > 0 {
+				got = "config"
+			} else if options != nil && options.Enabled {
+				got = "on"
+			}
+			if got != want {
+				t.Errorf("%s ech=%q: %s, want %s", scheme, ech, got, want)
+			}
+		}
+	}
+}
