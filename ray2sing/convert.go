@@ -73,6 +73,7 @@ var endpointParsers = map[string]EndpointParserFunc{
 	"[Interface]":  AWGSingboxTxt,
 	"ovpn://":      OpenVPNSingbox,
 	"sstp://":      SSTPSingbox,
+	"zedsecure://": ZedSecureSingbox,
 	"vpn://":       AmneziaVPNSingbox,
 }
 var xrayConfigTypes = map[string]ParserFunc{
