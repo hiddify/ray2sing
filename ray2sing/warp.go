@@ -175,8 +175,8 @@ func WarpSingbox(url string) (*T.Endpoint, error) {
 				masque.RefusedRetries = -1
 			}
 		}
-		if toBool(param("data_check"), false) {
-			masque.DataCheck = &T.MASQUEDataCheckOptions{Enabled: true}
+		if check := param("data_check"); check != "" { // off is kept too: the core turns on what is not set
+			masque.DataCheck = &T.MASQUEDataCheckOptions{Enabled: toBool(check, false)}
 		}
 		// WARP rejects ECH: the core falls back to the plain handshake once the endpoint refuses
 		// the config list.

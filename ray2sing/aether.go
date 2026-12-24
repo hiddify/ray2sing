@@ -238,6 +238,8 @@ func aetherChain(link string) (string, error) {
 			}
 			if param("data_check") != "0" {
 				query.Set("data_check", "1") // Aether checks that data flows unless --no-data-check
+			} else {
+				query.Set("data_check", "0")
 			}
 			if hop.scan && handshakeVia != "" { // the outer hop moves, and the exit follows the helper
 				query.Set("handshake_via", handshakeVia)

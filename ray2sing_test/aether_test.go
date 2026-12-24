@@ -153,7 +153,7 @@ func TestAetherOpenerAndDataCheck(t *testing.T) {
 	if h3.MASQUE.Opener != "auto" || h3.MASQUE.DataCheck == nil || !h3.MASQUE.DataCheck.Enabled {
 		t.Fatalf("h3 %+v", h3.MASQUE)
 	}
-	if h2.MASQUE.Opener != "" || h2.MASQUE.DataCheck != nil {
+	if h2.MASQUE.Opener != "" || h2.MASQUE.DataCheck == nil || h2.MASQUE.DataCheck.Enabled {
 		t.Fatalf("h2 %+v", h2.MASQUE)
 	}
 	if stun.MASQUE.Opener != "stun" {
