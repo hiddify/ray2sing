@@ -349,3 +349,30 @@ func TestHandshakeViaNAT64(t *testing.T) {
 		}
 	}
 }
+
+// ifpm and its count, size and delay choose the noise of the WireGuard hop the network sees; the
+// inner hop has none of its own, noize=off wins, and without them the noise is searched as before.
+func TestAetherNoise(t *testing.T) {
+	const noise = "&ifpm=sip&ifp=3-7&ifps=20-90&ifpd=1-4"
+	options := parseAether(t, "aether://?protocol=gool"+noise+"#gool\n"+
+		"aether://?protocol=wg&noize=off"+noise+"#off\n"+
+		"aether://?protocol=wg#auto")
+	if len(options.Endpoints) != 4 {
+		t.Fatalf("endpoints %+v", options.Endpoints)
+	}
+	outer, inner := warpOf(t, options.Endpoints[0]), warpOf(t, options.Endpoints[1])
+	packet := outer.Noise.FakePacket
+	if !packet.Enabled || len(packet.Packets) == 0 || packet.Count.From != 3 || packet.Count.To != 7 ||
+		packet.Size.To != 90 || packet.Delay.To != 4 || !outer.Scanner.SearchNoise {
+		t.Fatalf("outer noise %+v", packet)
+	}
+	if inner.Noise.FakePacket.Enabled {
+		t.Fatalf("inner noise %+v", inner.Noise.FakePacket)
+	}
+	if off := warpOf(t, options.Endpoints[2]); off.Noise.FakePacket.Enabled || off.Scanner.SearchNoise {
+		t.Fatalf("off %+v %+v", off.Noise.FakePacket, off.Scanner)
+	}
+	if auto := warpOf(t, options.Endpoints[3]); auto.Noise.FakePacket.Enabled || !auto.Scanner.SearchNoise {
+		t.Fatalf("auto %+v %+v", auto.Noise.FakePacket, auto.Scanner)
+	}
+}

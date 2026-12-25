@@ -32,6 +32,8 @@ import (
 //   - scan: turbo, balanced, thorough, verified, stealth (see below), ironclad; how far the scanner goes.
 //   - ip: v4 (the default), v6 or both; v6 scans Cloudflare's IPv6 ranges and dials MASQUE over IPv6.
 //   - noize: off turns noise off; the other profiles leave it to the endpoint's noise search.
+//     ifpm, ifp, ifps and ifpd, as on a warp:// link (not Aether's own), pick the noise of the
+//     WireGuard hop the network sees: the one tried first, its count, sizes and delays.
 //   - sni: the MASQUE server name, a comma separated list tried in turn, "*.domain" for a random
 //     label, none for no name, or auto (Aether's list, www.cloudflare.com first); fragment=1.
 //   - opener (auto by default, stun, quic-v2, off) ahead of HTTP/3; data_check=0 skips the check
@@ -251,6 +253,12 @@ func aetherChain(link string) (string, error) {
 			query.Set("mode", "wg")
 			if noNoise {
 				query.Set("search_noise", "0")
+			} else if hop.scan { // an inner hop's packets are inside the outer tunnel
+				for _, key := range []string{"ifpm", "ifp", "ifps", "ifpd"} {
+					if value := param(key); value != "" {
+						query.Set(key, value)
+					}
+				}
 			}
 			if hop.nat64 && nat64 != "" && len(carriers.around) == 0 { // through Tor or Psiphon the exit is already abroad
 				query.Set("nat64", nat64)
