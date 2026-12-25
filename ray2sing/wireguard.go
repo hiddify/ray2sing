@@ -3,7 +3,7 @@ package ray2sing
 import (
 	"strconv"
 
-	"github.com/sagernet/wireguard-go/hiddify"
+	"github.com/sagernet/sing-wireguard/hiddify"
 )
 
 func convertRange(s string) hiddify.Range {

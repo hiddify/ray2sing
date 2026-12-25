@@ -242,7 +242,7 @@ func generateConfig(input string, useXrayWhenPossible bool) (options *option.Opt
 				outend.outbound.Tag += " § " + strconv.Itoa(counter)
 				if dialerOpt, ok := outend.outbound.Options.(T.DialerOptionsWrapper); ok {
 					d := dialerOpt.TakeDialerOptions()
-					d.Detour = detourTag
+					d.Detour = option.OutboundReference{Tag: detourTag}
 					dialerOpt.ReplaceDialerOptions(d)
 				}
 				if detourTag != "" {
@@ -256,7 +256,7 @@ func generateConfig(input string, useXrayWhenPossible bool) (options *option.Opt
 				outend.endpoint.Tag += " § " + strconv.Itoa(counter)
 				if dialerOpt, ok := outend.endpoint.Options.(T.DialerOptionsWrapper); ok {
 					d := dialerOpt.TakeDialerOptions()
-					d.Detour = detourTag
+					d.Detour = option.OutboundReference{Tag: detourTag}
 					dialerOpt.ReplaceDialerOptions(d)
 				}
 				if detourTag != "" {

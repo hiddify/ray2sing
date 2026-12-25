@@ -33,8 +33,8 @@ func TestH_ZedSecureIKEv2(t *testing.T) {
 	require.Equal(t, "s3cret", ikev2.Password)
 	require.Empty(t, ikev2.PreSharedKey)
 	require.Empty(t, ikev2.Certificate)
-	require.Equal(t, []string{"aes256-sha256-modp2048"}, ikev2.IKEProposals)
-	require.Equal(t, []string{"aes256gcm16", "aes256-sha256"}, ikev2.ESPProposals)
+	require.EqualValues(t, []string{"aes256-sha256-modp2048"}, ikev2.IKEProposals)
+	require.EqualValues(t, []string{"aes256gcm16", "aes256-sha256"}, ikev2.ESPProposals)
 	require.EqualValues(t, 1280, ikev2.MTU)
 }
 

@@ -128,7 +128,7 @@ func TestWarpBehindDetour(t *testing.T) {
 	}
 	for _, endpoint := range options.Endpoints {
 		warp := endpoint.Options.(*option.WARPEndpointOptions)
-		behind := warp.Detour != ""
+		behind := warp.Detour.Tag != ""
 		rotates := warp.RotatePorts == nil || *warp.RotatePorts
 		if behind == rotates || behind == warp.Scanner.Enabled {
 			t.Errorf("%s (detour %q): rotate_ports %v, scanner %v", endpoint.Tag, warp.Detour, rotates, warp.Scanner.Enabled)

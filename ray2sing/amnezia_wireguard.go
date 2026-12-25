@@ -8,8 +8,8 @@ import (
 
 	C "github.com/sagernet/sing-box/constant"
 	T "github.com/sagernet/sing-box/option"
+	"github.com/sagernet/sing-wireguard/hiddify"
 	"github.com/sagernet/sing/common/json/badoption"
-	"github.com/sagernet/wireguard-go/hiddify"
 )
 
 // AmneziaWG values that change only what the client sends before a handshake (junk packets,

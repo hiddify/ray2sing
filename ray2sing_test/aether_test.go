@@ -36,10 +36,10 @@ func TestAetherWgOverMasque(t *testing.T) {
 	}
 	outer, inner := warpOf(t, options.Endpoints[0]), warpOf(t, options.Endpoints[1])
 	if outer.Mode != "masque" || outer.Server != "1.1.1.1" || outer.ServerPort != 443 || outer.MASQUE.VHTTP != "h2" ||
-		outer.MASQUE.ServerName != "www.cloudflare.com" || outer.Detour != "" {
+		outer.MASQUE.ServerName != "www.cloudflare.com" || outer.Detour.Tag != "" {
 		t.Fatalf("outer %+v %+v", outer, outer.MASQUE)
 	}
-	if inner.Mode != "wg" || inner.Server != "" || inner.Detour != options.Endpoints[0].Tag || inner.Scanner.Enabled {
+	if inner.Mode != "wg" || inner.Server != "" || inner.Detour.Tag != options.Endpoints[0].Tag || inner.Scanner.Enabled {
 		t.Fatalf("inner %+v", inner)
 	}
 	if !strings.HasPrefix(options.Endpoints[0].Tag, "Not YouTube") || outer.UniqueIdentifier == inner.UniqueIdentifier ||
@@ -75,11 +75,11 @@ func TestAetherTwoHops(t *testing.T) {
 	}
 	gOuter, gInner := warpOf(t, options.Endpoints[0]), warpOf(t, options.Endpoints[1])
 	if gOuter.Mode != "wg" || gOuter.Server != "188.114.97.1" || gInner.Mode != "wg" || gInner.Server != "162.159.195.117" ||
-		gInner.ServerPort != 864 || gInner.Detour != options.Endpoints[0].Tag {
+		gInner.ServerPort != 864 || gInner.Detour.Tag != options.Endpoints[0].Tag {
 		t.Fatalf("gool %+v %+v", gOuter, gInner)
 	}
 	mOuter, mInner := warpOf(t, options.Endpoints[2]), warpOf(t, options.Endpoints[3])
-	if mOuter.Mode != "masque" || mInner.Mode != "masque" || mInner.Server != "162.159.198.18" || mInner.Detour != options.Endpoints[2].Tag {
+	if mOuter.Mode != "masque" || mInner.Mode != "masque" || mInner.Server != "162.159.198.18" || mInner.Detour.Tag != options.Endpoints[2].Tag {
 		t.Fatalf("mim %+v %+v", mOuter, mInner)
 	}
 }
@@ -91,7 +91,7 @@ func TestAetherCarriers(t *testing.T) {
 		t.Fatalf("%+v %+v", options.Outbounds, options.Endpoints)
 	}
 	psiphon := options.Outbounds[0].Options.(*T.PsiphonOutboundOptions)
-	if psiphon.EgressRegion != "FI" || psiphon.Detour != options.Endpoints[0].Tag {
+	if psiphon.EgressRegion != "FI" || psiphon.Detour.Tag != options.Endpoints[0].Tag {
 		t.Fatalf("psiphon %+v", psiphon)
 	}
 
@@ -101,7 +101,7 @@ func TestAetherCarriers(t *testing.T) {
 		t.Fatalf("%+v", options.Outbounds)
 	}
 	warp := warpOf(t, options.Endpoints[0])
-	if warp.Detour != options.Outbounds[0].Tag || warp.MASQUE.VHTTP != "h2" {
+	if warp.Detour.Tag != options.Outbounds[0].Tag || warp.MASQUE.VHTTP != "h2" {
 		t.Fatalf("warp %+v", warp)
 	}
 
@@ -205,7 +205,7 @@ func TestAetherMimNAT64(t *testing.T) {
 	if plain.Mode != "masque" || plain.NAT64 != nil {
 		t.Fatalf("mim without nat64 %+v %+v", plain, plain.NAT64)
 	}
-	if named.Mode != "masque" || named.Detour == "" || named.NAT64 == nil || named.NAT64.Mode != "only" ||
+	if named.Mode != "masque" || named.Detour.Tag == "" || named.NAT64 == nil || named.NAT64.Mode != "only" ||
 		len(named.NAT64.Countries) != 1 || named.NAT64.Countries[0] != "GB" {
 		t.Fatalf("mim nat64=GB %+v %+v", named, named.NAT64)
 	}
@@ -233,7 +233,7 @@ func TestAetherHandshakeVia(t *testing.T) {
 		t.Fatalf("socks helper %+v", socks)
 	}
 	masque := warpOf(t, options.Endpoints[0])
-	if masque.MASQUE.HandshakeDetour != psiphon.Tag || masque.Detour != "" {
+	if masque.MASQUE.HandshakeDetour != psiphon.Tag || masque.Detour.Tag != "" {
 		t.Fatalf("masque %+v", masque.MASQUE)
 	}
 	outer, inner := warpOf(t, options.Endpoints[1]), warpOf(t, options.Endpoints[2])
@@ -296,10 +296,10 @@ func TestHandshakeViaNAT64(t *testing.T) {
 	if !strings.Contains(carrierEndpoint.Tag, "§hide§") || !strings.Contains(bootstrapEndpoint.Tag, "§hide§") {
 		t.Fatalf("helpers not hidden: %q %q", carrierEndpoint.Tag, bootstrapEndpoint.Tag)
 	}
-	if tunnel.MASQUE.HandshakeDetour != bootstrapEndpoint.Tag || tunnel.Detour != "" {
+	if tunnel.MASQUE.HandshakeDetour != bootstrapEndpoint.Tag || tunnel.Detour.Tag != "" {
 		t.Fatalf("tunnel %+v", tunnel.MASQUE)
 	}
-	if bootstrap.Detour != carrierEndpoint.Tag || bootstrap.Mode != "masque" || bootstrap.MASQUE.VHTTP != "h2" {
+	if bootstrap.Detour.Tag != carrierEndpoint.Tag || bootstrap.Mode != "masque" || bootstrap.MASQUE.VHTTP != "h2" {
 		t.Fatalf("bootstrap %+v %+v", bootstrap, bootstrap.MASQUE)
 	}
 	if bootstrap.NAT64 == nil || bootstrap.NAT64.Mode != "only" || len(bootstrap.NAT64.Prefixes) != 5 ||
@@ -309,7 +309,7 @@ func TestHandshakeViaNAT64(t *testing.T) {
 	if bootstrap.Scanner != nil && bootstrap.Scanner.Enabled {
 		t.Fatalf("bootstrap scans behind its detour")
 	}
-	if carrier.Detour != "" || carrier.Mode != "masque" || carrier.MASQUE.VHTTP != "h3" || carrier.NAT64 != nil {
+	if carrier.Detour.Tag != "" || carrier.Mode != "masque" || carrier.MASQUE.VHTTP != "h3" || carrier.NAT64 != nil {
 		t.Fatalf("carrier %+v %+v", carrier, carrier.MASQUE)
 	}
 	if carrier.UniqueIdentifier == bootstrap.UniqueIdentifier || carrier.UniqueIdentifier == tunnel.UniqueIdentifier {

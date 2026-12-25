@@ -53,7 +53,7 @@ func parseSlipnet(t *testing.T, link string) (front T.Outbound, tunnel T.Outboun
 func TestSlipnetDnsttProfile(t *testing.T) {
 	front, tunnel := parseSlipnet(t, slipnetLink(slipnetDNSFields("dnstt")))
 	socks := front.Options.(*T.SOCKSOutboundOptions)
-	if front.Type != C.TypeSOCKS || socks.Username != "socksuser" || socks.Password != "p@ss:word" || socks.Detour != tunnel.Tag {
+	if front.Type != C.TypeSOCKS || socks.Username != "socksuser" || socks.Password != "p@ss:word" || socks.Detour.Tag != tunnel.Tag {
 		t.Fatalf("front: %s %+v", front.Tag, socks)
 	}
 	dnstt := tunnel.Options.(*T.DnsttOptions)
@@ -74,7 +74,7 @@ func TestSlipnetNoizdnsSSHProfile(t *testing.T) {
 	fields[39] = "600"
 	front, tunnel := parseSlipnet(t, slipnetLink(fields))
 	ssh := front.Options.(*T.SSHOutboundOptions)
-	if front.Type != C.TypeSSH || ssh.User != "root" || ssh.Password != "s3cret" || ssh.ServerPort != 2222 || ssh.Server != "127.0.0.1" || ssh.Detour != tunnel.Tag {
+	if front.Type != C.TypeSSH || ssh.User != "root" || ssh.Password != "s3cret" || ssh.ServerPort != 2222 || ssh.Server != "127.0.0.1" || ssh.Detour.Tag != tunnel.Tag {
 		t.Fatalf("front: %+v", ssh)
 	}
 	dnstt := tunnel.Options.(*T.DnsttOptions)

@@ -78,7 +78,7 @@ func TestWarpScannerOffBehindDetour(t *testing.T) {
 			continue
 		}
 		warp := endpoint.Options.(*T.WARPEndpointOptions)
-		behindDetour := warp.Detour != ""
+		behindDetour := warp.Detour.Tag != ""
 		if warp.Scanner.Enabled == behindDetour || warp.Scanner.SearchNoise == behindDetour {
 			t.Fatalf("%s (detour %q): scanner %+v", endpoint.Tag, warp.Detour, warp.Scanner)
 		}

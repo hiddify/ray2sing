@@ -17,7 +17,7 @@ func warpPorts(t *testing.T, link string) ([]uint16, uint16) {
 		t.Fatal(err)
 	}
 	for _, endpoint := range options.Endpoints {
-		if warp, ok := endpoint.Options.(*T.WARPEndpointOptions); ok && warp.Detour == "" {
+		if warp, ok := endpoint.Options.(*T.WARPEndpointOptions); ok && warp.Detour.Tag == "" {
 			return warp.Scanner.Ports, warp.ServerPort
 		}
 	}

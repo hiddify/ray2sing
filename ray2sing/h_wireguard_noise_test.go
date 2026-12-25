@@ -3,7 +3,7 @@ package ray2sing
 import (
 	"testing"
 
-	"github.com/sagernet/wireguard-go/hiddify"
+	"github.com/sagernet/sing-wireguard/hiddify"
 )
 
 // Xray WARP links: wnoise=random is plain random bytes, wnoise=quic QUIC Initials. Both were mapped

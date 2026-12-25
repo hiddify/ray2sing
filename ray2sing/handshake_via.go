@@ -235,7 +235,7 @@ func handshakeHelpers(via string, identity string, outend *OutEnd, counter *int)
 		if detour != "" {
 			if dialerOpt, ok := options.(T.DialerOptionsWrapper); ok {
 				d := dialerOpt.TakeDialerOptions()
-				d.Detour = detour
+				d.Detour = T.OutboundReference{Tag: detour}
 				dialerOpt.ReplaceDialerOptions(d)
 			}
 			if helper.endpoint != nil && helper.endpoint.Type == C.TypeWARP {

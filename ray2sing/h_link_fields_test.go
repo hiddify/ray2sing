@@ -69,7 +69,7 @@ func TestH_ChainWithABrokenHop(t *testing.T) {
 	require.NoError(t, err)
 	require.Zero(t, skipped.Count)
 	require.Len(t, options.Outbounds, 2)
-	require.Equal(t, "out § 0", options.Outbounds[1].Options.(*T.VLESSOutboundOptions).Detour)
+	require.Equal(t, "out § 0", options.Outbounds[1].Options.(*T.VLESSOutboundOptions).Detour.Tag)
 	require.Equal(t, map[string]bool{"in § 1": true}, options.Experimental.Monitoring.IPv6Declared)
 }
 

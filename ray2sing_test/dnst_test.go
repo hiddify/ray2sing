@@ -39,7 +39,7 @@ func TestDnstDnsttSocks(t *testing.T) {
 	if dnstt.Domain != "t.example.com" || dnstt.PublicKey != dnstPubKey || !dnstt.DnsttCompat || len(dnstt.Resolvers) != 1 || dnstt.Resolvers[0] != "auto" {
 		t.Fatalf("dnstt: %+v", dnstt)
 	}
-	if socks.Username != "foo" || socks.Password != "bar" || socks.Detour != outs[0].Tag || !strings.HasPrefix(outs[1].Tag, "my-tunnel") || !strings.Contains(outs[0].Tag, "§hide§") {
+	if socks.Username != "foo" || socks.Password != "bar" || socks.Detour.Tag != outs[0].Tag || !strings.HasPrefix(outs[1].Tag, "my-tunnel") || !strings.Contains(outs[0].Tag, "§hide§") {
 		t.Fatalf("socks: %s %+v", outs[1].Tag, socks)
 	}
 }
@@ -57,7 +57,7 @@ func TestDnstVaydnsSSH(t *testing.T) {
 		t.Fatalf("dnstt: %+v", dnstt)
 	}
 	ssh := outs[1].Options.(*T.SSHOutboundOptions)
-	if ssh.User != "tunnel" || ssh.Password != "s3cret" || ssh.Detour != outs[0].Tag || len(ssh.PrivateKey) != 0 {
+	if ssh.User != "tunnel" || ssh.Password != "s3cret" || ssh.Detour.Tag != outs[0].Tag || len(ssh.PrivateKey) != 0 {
 		t.Fatalf("ssh: %+v", ssh)
 	}
 
@@ -94,7 +94,7 @@ func TestDnstSSHPrivateKey(t *testing.T) {
 func TestDnstShadowsocks(t *testing.T) {
 	outs := convertDnst(t, "dnst://t.example.com/dnstt/shadowsocks?pubkey="+dnstPubKey+"&method=aes-256-gcm&password=secret#ss")
 	ss := outs[1].Options.(*T.ShadowsocksOutboundOptions)
-	if outs[1].Type != C.TypeShadowsocks || ss.Method != "aes-256-gcm" || ss.Password != "secret" || ss.Detour != outs[0].Tag {
+	if outs[1].Type != C.TypeShadowsocks || ss.Method != "aes-256-gcm" || ss.Password != "secret" || ss.Detour.Tag != outs[0].Tag {
 		t.Fatalf("ss: %+v", ss)
 	}
 }
@@ -119,7 +119,7 @@ func TestDnstMasterdns(t *testing.T) {
 	}
 
 	outs = convertDnst(t, "dnst://v.example.com/masterdns/ssh?mkey=abcdef1234&encryption=2&user=root&password=pw#mssh")
-	if len(outs) != 2 || outs[0].Type != C.TypeMasterDNS || outs[1].Type != C.TypeSSH || outs[0].Options.(*T.MasterDNSOptions).Mode != "tcp" || outs[1].Options.(*T.SSHOutboundOptions).Detour != outs[0].Tag {
+	if len(outs) != 2 || outs[0].Type != C.TypeMasterDNS || outs[1].Type != C.TypeSSH || outs[0].Options.(*T.MasterDNSOptions).Mode != "tcp" || outs[1].Options.(*T.SSHOutboundOptions).Detour.Tag != outs[0].Tag {
 		t.Fatalf("ssh: %+v", outs)
 	}
 

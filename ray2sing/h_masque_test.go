@@ -45,10 +45,10 @@ func TestMasqueInnerLink(t *testing.T) {
 	}
 	outer, inner := options.Endpoints[0], options.Endpoints[1]
 	outerOptions, innerOptions := outer.Options.(*T.WARPEndpointOptions), inner.Options.(*T.WARPEndpointOptions)
-	if outerOptions.MASQUE.Device.EndpointV4 != "162.159.198.60:443" || outerOptions.Detour != "" || !outerOptions.Scanner.Enabled {
+	if outerOptions.MASQUE.Device.EndpointV4 != "162.159.198.60:443" || outerOptions.Detour.Tag != "" || !outerOptions.Scanner.Enabled {
 		t.Fatalf("outer: %s %+v", outer.Tag, outerOptions)
 	}
-	if innerOptions.MASQUE.Device.EndpointV4 != "162.159.198.61:443" || innerOptions.Detour != outer.Tag || innerOptions.Scanner.Enabled {
+	if innerOptions.MASQUE.Device.EndpointV4 != "162.159.198.61:443" || innerOptions.Detour.Tag != outer.Tag || innerOptions.Scanner.Enabled {
 		t.Fatalf("inner: %s %+v", inner.Tag, innerOptions)
 	}
 }
