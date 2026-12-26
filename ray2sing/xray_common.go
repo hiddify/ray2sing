@@ -305,6 +305,8 @@ func getRealityOptionsXray(decoded map[string]string) map[string]any {
 		"shortId":     decoded["sid"],
 		"spiderX":     decoded["spx"],
 		"publicKey":   decoded["pbk"],
+
+		"mldsa65Verify": decoded["pqv"],
 	}
 }
 

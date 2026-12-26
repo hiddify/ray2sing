@@ -139,10 +139,10 @@ type REALITYConfig struct {
 	Fingerprint string `json:"fingerprint"`
 	ServerName  string `json:"server_name"`
 	// Password      string `json:"password"`
-	PublicKey string `json:"public_key"`
-	ShortId   string `json:"short_id"`
-	KeyShare  string `json:"key_share"` // Hiddify only, see getRealityKeyShare
-	// Mldsa65Verify string `json:"mldsa65Verify"`
+	PublicKey     string `json:"public_key"`
+	ShortId       string `json:"short_id"`
+	KeyShare      string `json:"key_share"` // Hiddify only, see getRealityKeyShare
+	Mldsa65Verify string `json:"mldsa65_verify"`
 	// SpiderX       string `json:"spiderX"`
 }
 

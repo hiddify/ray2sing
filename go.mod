@@ -325,7 +325,7 @@ replace github.com/sagernet/gvisor => ../hiddify-sing-box/replace/gvisor
 
 replace github.com/sagernet/sing-mux => ../hiddify-sing-box/replace/sing-mux
 
-replace github.com/metacubex/utls => github.com/hiddify/utls v0.0.0-20261224081737-11a7d9fefb38
+replace github.com/metacubex/utls => github.com/hiddify/utls v0.0.0-20261226075552-86188fb5fbdc
 
 replace github.com/sagernet/sing => ../hiddify-sing-box/replace/sing
 

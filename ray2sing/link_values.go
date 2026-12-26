@@ -48,7 +48,9 @@ func cleanLinkValues(values map[string]string) {
 		sid, _, _ = strings.Cut(sid, ",")
 		values["sid"] = strings.TrimSpace(sid)
 	}
-	if pbk, ok := values["pbk"]; ok { // base64 URL without padding
-		values["pbk"] = strings.NewReplacer("+", "-", " ", "-", "/", "_", "=", "").Replace(strings.TrimSpace(pbk))
+	for _, name := range []string{"pbk", "pqv"} { // base64 URL without padding
+		if key, ok := values[name]; ok {
+			values[name] = strings.NewReplacer("+", "-", " ", "-", "/", "_", "=", "").Replace(strings.TrimSpace(key))
+		}
 	}
 }

@@ -36,6 +36,8 @@ func getRealityOptions(decoded map[string]string) *T.OutboundRealityOptions {
 		PublicKey: decoded["pbk"],
 		ShortID:   decoded["sid"],
 		KeyShare:  getRealityKeyShare(decoded),
+
+		Mldsa65Verify: decoded["pqv"],
 	}
 }
 
@@ -431,6 +433,8 @@ func getTransportOptions(decoded map[string]string) (*option.V2RayTransportOptio
 							PublicKey: dl.REALITYSettings.PublicKey,
 							ShortID:   dl.REALITYSettings.ShortId,
 							KeyShare:  strings.ToLower(dl.REALITYSettings.KeyShare),
+
+							Mldsa65Verify: dl.REALITYSettings.Mldsa65Verify,
 						},
 						ServerName: dl.REALITYSettings.ServerName,
 					}
