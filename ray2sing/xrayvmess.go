@@ -27,10 +27,7 @@ func VmessXray(vmessURL string) (*T.Outbound, error) {
 	// if packetEncoding==""{
 	// 	packetEncoding="xudp"
 	// }
-	security := "auto"
-	if decoded["scy"] != "" {
-		security = decoded["scy"]
-	}
+	security := vmessSecurity(decoded["scy"])
 	res := map[string]any{
 
 		"protocol": "vmess",

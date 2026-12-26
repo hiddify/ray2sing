@@ -114,10 +114,7 @@ func VmessSingbox(vmessURL string) (*T.Outbound, error) {
 	if err != nil {
 		return nil, err
 	}
-	security := "auto"
-	if decoded["scy"] != "" {
-		security = decoded["scy"]
-	}
+	security := vmessSecurity(decoded["scy"])
 	packetEncoding := normalizePacketEncoding(decoded["packetEncoding"])
 	tlsOptions := getTLSOptions(decoded)
 	if tlsOptions.TLS != nil && isReality(decoded) {
@@ -143,4 +140,16 @@ func VmessSingbox(vmessURL string) (*T.Outbound, error) {
 			Multiplex:                   getMuxOptions(decoded),
 		},
 	}, nil
+}
+
+// vmessSecurity is the cipher of a link's scy, as Xray reads it: anything it does not know is auto. That
+// goes for none and zero as well since v26.12.22, whose server refuses both, so links from before
+// connected to no updated server. Every VMess server takes the ciphers of auto.
+func vmessSecurity(scy string) string {
+	switch scy = strings.ToLower(strings.TrimSpace(scy)); scy {
+	case "aes-128-gcm", "chacha20-poly1305":
+		return scy
+	default:
+		return "auto"
+	}
 }
