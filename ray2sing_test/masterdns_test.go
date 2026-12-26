@@ -72,16 +72,16 @@ func TestMasterdnsKeyLink(t *testing.T) {
 	if o := out.Options.(*T.MasterDNSOptions); !o.SmartPool.IsEnabled() || strings.Join(o.Resolvers, ",") != "auto" {
 		t.Fatalf("no resolvers: %+v", o)
 	}
-	out, err = ray2sing.MasterdnsSingbox("masterdns://v.example.com?key=k&smart_pool=0")
+	out, err = ray2sing.MasterdnsSingbox("masterdns://v.example.com?key=k&smart_pool=0&name_encoding=base32")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if o := out.Options.(*T.MasterDNSOptions); o.SmartPool != nil || len(o.Resolvers) != 8 || o.Resolvers[0] != "8.8.8.8" {
+	if o := out.Options.(*T.MasterDNSOptions); o.SmartPool == nil || o.SmartPool.Enabled || len(o.Resolvers) != 8 || o.Resolvers[0] != "8.8.8.8" || o.NameEncoding != "base32" {
 		t.Fatalf("no resolvers, no pool: %+v", o)
 	}
 	// a range is for the MasterDnsVPN client: no pool unless asked; a strategy turns it on
 	out, _ = ray2sing.MasterdnsSingbox("masterdns://v.example.com?key=k&resolvers=8.8.8.8,10.0.0.0/30")
-	if out.Options.(*T.MasterDNSOptions).SmartPool != nil {
+	if pool := out.Options.(*T.MasterDNSOptions).SmartPool; pool == nil || pool.Enabled { // none would be on in the core
 		t.Fatal("a range turned the pool on")
 	}
 	out, _ = ray2sing.MasterdnsSingbox("masterdns://v.example.com?key=k&smart_pool=weighted&pretest_domain=example.org&country=IR&discovery_want=5")

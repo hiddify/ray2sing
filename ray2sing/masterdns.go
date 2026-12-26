@@ -204,6 +204,7 @@ func masterdnsOutbound(params map[string]string, name string) (*T.Outbound, erro
 		UploadCompression:           masterdnsCompressionName(getOneOfN(params, "", "upload_compression", "ucomp", "upload_compression_type")),
 		DownloadCompression:         masterdnsCompressionName(getOneOfN(params, "", "download_compression", "dcomp", "download_compression_type")),
 		BaseEncode:                  toBool(getOneOfN(params, "", "base_encode", "base_encode_data"), false),
+		NameEncoding:                strings.ToLower(getOneOfN(params, "", "name_encoding", "names")),
 		MinUploadMTU:                toInt(getOneOfN(params, "", "min_upload_mtu")),
 		MaxUploadMTU:                toInt(getOneOfN(params, "", "max_upload_mtu")),
 		MinDownloadMTU:              toInt(getOneOfN(params, "", "min_download_mtu")),
@@ -220,7 +221,7 @@ func masterdnsOutbound(params map[string]string, name string) (*T.Outbound, erro
 		ReadyTimeout:                durationOrSeconds(getOneOfN(params, "", "ready_timeout")),
 		ConnectTimeout:              durationOrSeconds(getOneOfN(params, "", "connect_timeout")),
 		LogLevel:                    strings.ToLower(getOneOfN(params, "", "log_level")),
-		SmartPool:                   withDiscovery(smartPool, params, false),
+		SmartPool:                   withDiscovery(smartPool, params, true),
 		PreTestDomain:               getOneOfN(params, "", "pretest_domain"),
 		PreTestRecordType:           getOneOfN(params, "", "pretest_record_type"),
 	}
@@ -244,13 +245,10 @@ func masterdnsSmartPool(value string, resolvers []string) *T.SmartPoolOptions {
 	if strings.TrimSpace(value) == "" {
 		for _, resolver := range resolvers {
 			if strings.Contains(resolver, "/") && !strings.Contains(resolver, "://") {
-				return nil
+				return &T.SmartPoolOptions{}
 			}
 		}
 		return &T.SmartPoolOptions{Enabled: true}
 	}
-	if options := soarSmartPoolOption(value); options != nil && options.Enabled {
-		return options
-	}
-	return nil
+	return smartPoolOption(value)
 }

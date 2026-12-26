@@ -70,7 +70,7 @@ func DnsttSingbox(vlessURL string) (*T.Outbound, error) {
 		UdpAcceptErrors: toBool(getOneOfN(decoded, "false", "udp-accept-errors"), false),
 		UdpSharedSocket: toBool(getOneOfN(decoded, "true", "udp-shared-socket"), true),
 		UdpWorkers:      toIntN(getOneOfN(decoded, "", "udp-workers")),
-		SmartPool:       withDiscovery(smartPoolOption(getOneOfN(decoded, "", "smart-pool", "smart_pool")), decoded, false),
+		SmartPool:       withDiscovery(smartPoolOption(getOneOfN(decoded, "", "smart-pool", "smart_pool")), decoded, true),
 
 		// UDPOverTCP: &uot,
 	}
@@ -83,20 +83,4 @@ func DnsttSingbox(vlessURL string) (*T.Outbound, error) {
 		Type:    "dnstt",
 		Options: d,
 	}, nil
-}
-
-// smartPoolOption reads smart-pool=1 (the pool with its defaults) or a load balance name
-// (roundrobin, weighted, lowest_latency) as the pool's strategy; empty or false means no pool.
-func smartPoolOption(value string) *T.SmartPoolOptions {
-	value = strings.TrimSpace(value)
-	if value == "" {
-		return nil
-	}
-	switch strings.ToLower(value) {
-	case "0", "false", "no", "off":
-		return nil
-	case "1", "true", "yes", "on":
-		return &T.SmartPoolOptions{Enabled: true}
-	}
-	return &T.SmartPoolOptions{Enabled: true, LoadBalance: value}
 }

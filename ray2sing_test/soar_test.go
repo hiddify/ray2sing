@@ -121,18 +121,22 @@ func TestSoarWhiteDNSLink(t *testing.T) {
 	}
 }
 
-// The discovery parameters of a dnstt link go into its smart_pool block, the pool off unless asked.
+// The discovery parameters of a dnstt link go into its smart_pool block, the pool on unless the link turns it off.
 func TestDnsttLinkDiscovery(t *testing.T) {
 	out, err := ray2sing.DnsttSingbox("dnstt://v.example.com?domain=v.example.com&pubkey=00&resolver=auto&country=ru&sample_ranges=4")
 	if err != nil {
 		t.Fatal(err)
 	}
 	o := out.Options.(*T.DnsttOptions)
-	if o.SmartPool == nil || o.SmartPool.Enabled || o.SmartPool.DiscoveryOptions().Country != "ru" || o.SmartPool.DiscoveryOptions().SampleRanges != 4 {
+	if o.SmartPool == nil || !o.SmartPool.Enabled || o.SmartPool.DiscoveryOptions().Country != "ru" || o.SmartPool.DiscoveryOptions().SampleRanges != 4 {
 		t.Fatalf("smart_pool: %+v", o.SmartPool)
 	}
 	out, _ = ray2sing.DnsttSingbox("dnstt://v.example.com?domain=v.example.com&pubkey=00&resolver=auto")
 	if out.Options.(*T.DnsttOptions).SmartPool != nil {
 		t.Fatal("a pool block without asking")
+	}
+	out, _ = ray2sing.DnsttSingbox("dnstt://v.example.com?domain=v.example.com&pubkey=00&resolver=auto&smart_pool=0")
+	if pool := out.Options.(*T.DnsttOptions).SmartPool; pool == nil || pool.Enabled { // none would be on in the core
+		t.Fatalf("smart_pool=0: %+v", pool)
 	}
 }

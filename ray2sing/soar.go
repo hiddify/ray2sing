@@ -66,7 +66,7 @@ func soarOutbound(params map[string]string, name string) (*T.Outbound, error) {
 		Domain:            domain,
 		PublicKey:         key,
 		Resolvers:         splitMasterdnsList(getOneOfN(params, "", "resolvers", "resolver", "dns")),
-		SmartPool:         soarSmartPoolOption(getOneOfN(params, "", "smart_pool", "smart-pool")),
+		SmartPool:         smartPoolOption(getOneOfN(params, "", "smart_pool", "smart-pool")),
 		PreTestDomain:     getOneOfN(params, "", "pretest_domain"),
 		PreTestRecordType: getOneOfN(params, "", "pretest_record_type"),
 		TCP:               strings.ToLower(getOneOfN(params, "", "tcp", "transport")),
@@ -127,10 +127,10 @@ func withDiscovery(pool *T.SmartPoolOptions, params map[string]string, enabled b
 	return pool
 }
 
-// soarSmartPoolOption reads smart_pool for an outbound whose pool is on by default: empty keeps
+// smartPoolOption reads smart_pool of a DNS tunnel, whose pool is on by default: empty keeps
 // the default (nil), 0/false turns it off, 1/true is the pool with its defaults, anything else is
 // the pool's load balance strategy.
-func soarSmartPoolOption(value string) *T.SmartPoolOptions {
+func smartPoolOption(value string) *T.SmartPoolOptions {
 	value = strings.TrimSpace(value)
 	if value == "" {
 		return nil
