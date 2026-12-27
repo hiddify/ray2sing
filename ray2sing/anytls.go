@@ -1,6 +1,8 @@
 package ray2sing
 
 import (
+	"strings"
+
 	C "github.com/sagernet/sing-box/constant"
 	T "github.com/sagernet/sing-box/option"
 )
@@ -25,6 +27,11 @@ func AnyTLSSingbox(anytlsURL string) (*T.Outbound, error) {
 		Enabled:    true,
 		ServerName: sni,
 		Insecure:   linkInsecure(decoded),
+	}
+	for _, protocol := range strings.Split(decoded["alpn"], ",") {
+		if protocol = strings.TrimSpace(protocol); protocol != "" {
+			tls.ALPN = append(tls.ALPN, protocol)
+		}
 	}
 	if fp := decoded["fp"]; fp != "" {
 		tls.UTLS = &T.OutboundUTLSOptions{Enabled: true, Fingerprint: fp}
