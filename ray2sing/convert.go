@@ -66,15 +66,16 @@ var configTypes = map[string]ParserFunc{
 	"tor://":         TorSingbox,
 }
 var endpointParsers = map[string]EndpointParserFunc{
-	"wg://":        AWGSingbox,
-	"wireguard://": AWGSingbox,
-	"warp://":      WarpSingbox,
-	"awg://":       AWGSingbox,
-	"[Interface]":  AWGSingboxTxt,
-	"ovpn://":      OpenVPNSingbox,
-	"sstp://":      SSTPSingbox,
-	"zedsecure://": ZedSecureSingbox,
-	"vpn://":       AmneziaVPNSingbox,
+	"wg://":          AWGSingbox,
+	"wireguard://":   AWGSingbox,
+	"warp://":        WarpSingbox,
+	"awg://":         AWGSingbox,
+	"[Interface]":    AWGSingboxTxt,
+	"ovpn://":        OpenVPNSingbox,
+	"sstp://":        SSTPSingbox,
+	"openconnect://": OpenConnectSingbox,
+	"zedsecure://":   ZedSecureSingbox,
+	"vpn://":         AmneziaVPNSingbox,
 }
 var xrayConfigTypes = map[string]ParserFunc{
 	"vmess://":  VmessXray,
