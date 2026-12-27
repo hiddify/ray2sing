@@ -280,7 +280,7 @@ func generateConfig(input string, useXrayWhenPossible bool) (options *option.Opt
 			outbounds, endpoints, counter = outbounds[:readOutbounds], endpoints[:readEndpoints], read
 		}
 		if counter == read {
-			skipped.add(failures.Lines, &lineFailures)
+			skipped.addLine(failures.Lines, &lineFailures)
 			continue
 		}
 		for tag, carried := range lineIPv6 {
