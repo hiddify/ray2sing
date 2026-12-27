@@ -90,26 +90,47 @@ func redact(message string, secrets ...string) string {
 	message = linkInText.ReplaceAllString(message, "<link>")
 	// far more than is told of it below, and little enough to look for each value of a long link in
 	const longest = 4096
-	if len(message) > longest {
-		message = message[:longest]
-	}
 	done := map[string]bool{}
+	var values []string
 	for _, s := range secrets {
 		for _, link := range strings.Split(s, " -> ") {
 			if done[link] {
 				continue
 			}
 			done[link] = true
-			for _, value := range linkValues(link) {
-				message = strings.ReplaceAll(message, value, "<value>")
-			}
+			values = append(values, linkValues(link)...)
 		}
 	}
-	const max = 200
-	if runes := []rune(message); len(runes) > max {
-		message = string(runes[:max]) + "…"
+	message = cutBetween(message, longest, values)
+	for _, value := range values {
+		message = strings.ReplaceAll(message, value, "<value>")
+	}
+	const shown = 200
+	if runes := []rune(message); len(runes) > shown {
+		message = string(runes[:shown]) + "…"
 	}
 	return message
+}
+
+// cutBetween cuts message to length at most, before any of values that would be cut in two: what is left
+// of one would not be found, and shown.
+func cutBetween(message string, length int, values []string) string {
+	if len(message) <= length {
+		return message
+	}
+	for passes, moved := 0, true; moved; passes++ {
+		moved = false
+		for _, value := range values {
+			from, to := max(0, length-len(value)+1), min(len(message), length+len(value)-1)
+			if at := strings.Index(message[from:to], value); at >= 0 {
+				length, moved = from+at, true
+			}
+		}
+		if length < 1024 || passes > 50 {
+			return "" // values from end to end
+		}
+	}
+	return message[:length]
 }
 
 func (e *NoOutboundsError) Error() string {

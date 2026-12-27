@@ -32,7 +32,10 @@ func linkValues(link string) []string {
 		addForm(strings.Trim(strconv.Quote(value), `"`))
 		// a list, whose items are read one by one
 		for _, item := range strings.Split(value, ",") {
-			addForm(strings.TrimSpace(item))
+			item = strings.TrimSpace(item)
+			addForm(item)
+			address, _, _ := strings.Cut(item, "/") // of an address with its prefix
+			addForm(address)
 		}
 	}
 	var addJSON func(key string, value any)

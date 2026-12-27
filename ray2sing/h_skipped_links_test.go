@@ -138,5 +138,12 @@ func TestH_ReasonOfAVeryLongLink(t *testing.T) {
 	require.Less(t, time.Since(started), 10*time.Second)
 	require.NotContains(t, reason, "v000000")
 	require.NotContains(t, redact("bad v000001"+strings.Repeat(" v000002", 5000), link.String()), "v00000")
+	require.NotContains(t, redact(`ParsePrefix("fd00::sekret/128"): ParseAddr("fd00::sekret")`, "[Interface]\nAddress = 10.9.8.7/32, fd00::sekret/128"), "sekret")
+	// a value that the cut of a long message goes through
+	secret := strings.Repeat("sekret", 1000)
+	for _, before := range []int{0, 1500, 4000, 4090} {
+		require.NotContains(t, redact(strings.Repeat("a ", before/2)+secret+" bad", "vless://x@h.example:1?k="+secret), "sekret")
+		require.NotContains(t, redact(strings.Repeat("b", 3000)+" "+strings.Repeat("a ", before/8)+secret, "vless://x@h.example:1?l="+strings.Repeat("b", 3000)+"&k="+secret), "sekret")
+	}
 	require.NotContains(t, redact(`netip.ParsePrefix("fd00::sekret/128")`, "wireguard://k@h.example:1?address=10.9.8.7/32,fd00::sekret/128"), "sekret")
 }
