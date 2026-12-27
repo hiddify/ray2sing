@@ -1,5 +1,9 @@
 package ray2sing
 
+// maxSkippedLinks bounds the links listed by SkippedLinks: a file that is mostly not links would list
+// every line of it.
+const maxSkippedLinks = 200
+
 // SkippedLinks tells which lines of a subscription gave no outbound while others did. Like
 // NoOutboundsError, it keeps no part of a link.
 type SkippedLinks struct {
@@ -7,23 +11,38 @@ type SkippedLinks struct {
 	Count int
 	// FirstReason is why the first of them was left out.
 	FirstReason string
+	// Links are the lines left out, the first maxSkippedLinks of them.
+	Links []SkippedLink
 }
 
-// add counts a line by why its links could not be read; a line with nothing to tell (an entry that
-// only shows the subscription's usage) is not one left out.
-func (s *SkippedLinks) add(line *NoOutboundsError) {
-	if line.Failed == 0 && len(line.Unsupported) == 0 {
+// SkippedLink is a line that gave no outbound.
+type SkippedLink struct {
+	// Number is its place among the configs of the subscription, from 1; comments and blank lines are not
+	// counted.
+	Number int
+	// Reason is why it could not be read, with the scheme of its link.
+	Reason string
+}
+
+// add counts the line at number by why its links could not be read; a line with nothing to tell (an entry
+// that only shows the subscription's usage) is not one left out.
+func (s *SkippedLinks) add(number int, line *NoOutboundsError) {
+	var reason string
+	if line.Failed > 0 {
+		reason = line.FirstScheme + " " + line.FirstError
+	} else {
+		for scheme := range line.Unsupported {
+			reason = "not supported: " + scheme
+		}
+	}
+	if reason == "" {
 		return
 	}
 	s.Count++
-	if s.FirstReason != "" {
-		return
+	if s.FirstReason == "" {
+		s.FirstReason = reason
 	}
-	if line.Failed > 0 {
-		s.FirstReason = line.FirstScheme + " " + line.FirstError
-		return
-	}
-	for scheme := range line.Unsupported {
-		s.FirstReason = "not supported: " + scheme
+	if len(s.Links) < maxSkippedLinks {
+		s.Links = append(s.Links, SkippedLink{Number: number, Reason: reason})
 	}
 }

@@ -83,5 +83,24 @@ vless://b831381d-6324-4d53-ad4f-8cda48b30811@203.0.113.4:443?type=tcp#a -> b
 `, false)
 	require.NoError(t, err)
 	require.Len(t, options.Outbounds, 2)
-	require.Equal(t, &SkippedLinks{Count: 2, FirstReason: "vless:// unknown transport type: nosuch"}, skipped)
+	require.Equal(t, &SkippedLinks{Count: 2, FirstReason: "vless:// unknown transport type: nosuch", Links: []SkippedLink{
+		{Number: 2, Reason: "vless:// unknown transport type: nosuch"},
+		{Number: 3, Reason: "not supported: happ://"},
+	}}, skipped)
+}
+
+// hiddify-core#284: one link whose outbound can not be stored failed the whole subscription.
+func TestH_LinkThatCanNotBeStoredIsLeftOut(t *testing.T) {
+	options, skipped, err := Ray2SingboxOptionsReport(context.Background(), goodLink+`
+# a comment is not counted
+hysteria2://secretpass@203.0.113.5:443?sni=example.com&obfs=nosuch&obfs-password=secretobfs#a
+vless://b831381d-6324-4d53-ad4f-8cda48b30811@203.0.113.1:8080?security=none&type=ws&path=/a&fm={#b
+hysteria2://pass@203.0.113.5:443?sni=example.com&obfs=salamander&obfs-password=x#c
+`, false)
+	require.NoError(t, err)
+	require.Len(t, options.Outbounds, 2)
+	require.Equal(t, []SkippedLink{
+		{Number: 2, Reason: "hysteria2:// unknown obfs type: nosuch"},
+		{Number: 3, Reason: "vless:// parse fm: unexpected end of JSON input"},
+	}, skipped.Links)
 }

@@ -152,7 +152,9 @@ func processSingleConfig(config string, useXrayWhenPossible bool) (outend *OutEn
 		outend.endpoint.Tag = outend.endpoint.Type
 	}
 
-	// json.MarshalIndent(configSingbox, "", "  ")
+	if err := checkStorable(outend); err != nil {
+		return nil, err
+	}
 	return outend, nil
 }
 
@@ -278,7 +280,7 @@ func generateConfig(input string, useXrayWhenPossible bool) (options *option.Opt
 			outbounds, endpoints, counter = outbounds[:readOutbounds], endpoints[:readEndpoints], read
 		}
 		if counter == read {
-			skipped.add(&lineFailures)
+			skipped.add(failures.Lines, &lineFailures)
 			continue
 		}
 		for tag, carried := range lineIPv6 {
