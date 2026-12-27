@@ -45,3 +45,12 @@ func TestXHTTPExtraH2Params(t *testing.T) {
 	wantAll(t, got, `"x_padding_key":"k1"`, `"max_receive_buffer_per_stream":1048576`, `"send_ping_timeout":"45s"`,
 		`"strict_max_concurrent_requests":true`, `"max_read_frame_size":32768`)
 }
+
+// security tls without tlsSettings is TLS with the defaults, as in Xray: the download was sent
+// without TLS. hiddify-app#3100
+func TestXHTTPExtraDownloadTLSWithoutSettings(t *testing.T) {
+	extra := `{"downloadSettings":{"address":"dl.example.com","port":443,"security":"tls","xhttpSettings":{"path":"/down"}}}`
+	got := convert(t, "vless://bf000d23-0752-40b4-affe-68f7707a9661@192.0.2.1:80?type=xhttp&mode=packet-up&security=none&path=%2Fx&extra="+
+		url.QueryEscape(extra)+"#t")
+	wantAll(t, got, `"server":"dl.example.com"`, `"tls":{"enabled":true`)
+}

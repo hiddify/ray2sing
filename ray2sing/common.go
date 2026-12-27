@@ -409,7 +409,11 @@ func getTransportOptions(decoded map[string]string) (*option.V2RayTransportOptio
 				if transportOptions.XHTTPOptions.Download.Path == "" {
 					transportOptions.XHTTPOptions.Download.Path = path
 				}
-				if dl.Security == "tls" && dl.TLSSettings != nil {
+				if dl.Security == "tls" {
+					// without tlsSettings Xray uses TLS with its defaults, not plain HTTP
+					if dl.TLSSettings == nil {
+						dl.TLSSettings = &TLSConfig{}
+					}
 					transportOptions.XHTTPOptions.Download.TLS = &option.OutboundTLSOptions{
 						Enabled:    true,
 						ALPN:       dl.TLSSettings.ALPN,
