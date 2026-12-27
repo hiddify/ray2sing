@@ -88,8 +88,18 @@ func redact(message string, secrets ...string) string {
 	}
 	message = parsedInText.ReplaceAllString(message, `parse "<link>"`)
 	message = linkInText.ReplaceAllString(message, "<link>")
+	// far more than is told of it below, and little enough to look for each value of a long link in
+	const longest = 4096
+	if len(message) > longest {
+		message = message[:longest]
+	}
+	done := map[string]bool{}
 	for _, s := range secrets {
 		for _, link := range strings.Split(s, " -> ") {
+			if done[link] {
+				continue
+			}
+			done[link] = true
 			for _, value := range linkValues(link) {
 				message = strings.ReplaceAll(message, value, "<value>")
 			}

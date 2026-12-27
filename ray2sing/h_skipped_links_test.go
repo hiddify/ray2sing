@@ -3,7 +3,10 @@ package ray2sing
 import (
 	"context"
 	"encoding/base64"
+	"fmt"
+	"strings"
 	"testing"
+	"time"
 
 	T "github.com/sagernet/sing-box/option"
 	"github.com/stretchr/testify/require"
@@ -121,4 +124,19 @@ func TestH_ReasonHasNoValueOfTheLink(t *testing.T) {
 		}
 	}
 	require.Equal(t, "unknown obfs type: xplus", redact("unknown obfs type: xplus", "hysteria2://sekret@h.example:1?obfs=xplus"))
+}
+
+// One link with very many parameters held up the reading of its whole subscription for minutes.
+func TestH_ReasonOfAVeryLongLink(t *testing.T) {
+	var link strings.Builder
+	link.WriteString("vless://x@h.example:44x?")
+	for i := range 40000 {
+		fmt.Fprintf(&link, "k%d=v%06d&", i, i)
+	}
+	started := time.Now()
+	reason := redact(`parse port "44x" of `+link.String(), link.String())
+	require.Less(t, time.Since(started), 10*time.Second)
+	require.NotContains(t, reason, "v000000")
+	require.NotContains(t, redact("bad v000001"+strings.Repeat(" v000002", 5000), link.String()), "v00000")
+	require.NotContains(t, redact(`netip.ParsePrefix("fd00::sekret/128")`, "wireguard://k@h.example:1?address=10.9.8.7/32,fd00::sekret/128"), "sekret")
 }

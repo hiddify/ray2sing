@@ -20,12 +20,19 @@ var kindKeys = map[string]bool{
 // server, the path, the name, and each parameter that chooses no kind; decoded and as they are written.
 func linkValues(link string) []string {
 	var values []string
-	var add func(value string)
-	add = func(value string) {
-		for _, form := range []string{value, strings.Trim(strconv.Quote(value), `"`)} {
-			if len(form) >= 4 && !slices.Contains(values, form) {
-				values = append(values, form)
-			}
+	known := map[string]bool{}
+	addForm := func(form string) {
+		if len(form) >= 4 && !known[form] {
+			known[form] = true
+			values = append(values, form)
+		}
+	}
+	add := func(value string) {
+		addForm(value)
+		addForm(strings.Trim(strconv.Quote(value), `"`))
+		// a list, whose items are read one by one
+		for _, item := range strings.Split(value, ",") {
+			addForm(strings.TrimSpace(item))
 		}
 	}
 	var addJSON func(key string, value any)
