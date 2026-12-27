@@ -79,7 +79,7 @@ var linkInText = regexp.MustCompile(`[a-zA-Z][a-zA-Z0-9+.-]*://[^\s"'<>]*`)
 // parsedInText is what a url error could not parse, a part of the link with or without its scheme.
 var parsedInText = regexp.MustCompile(`parse "(?:[^"\\]|\\.)*"`)
 
-// redact cuts the link and its parts out of a parser's error.
+// redact cuts the link and its values out of a parser's error.
 func redact(message string, secrets ...string) string {
 	for _, s := range secrets {
 		if len(s) >= 4 {
@@ -88,6 +88,13 @@ func redact(message string, secrets ...string) string {
 	}
 	message = parsedInText.ReplaceAllString(message, `parse "<link>"`)
 	message = linkInText.ReplaceAllString(message, "<link>")
+	for _, s := range secrets {
+		for _, link := range strings.Split(s, " -> ") {
+			for _, value := range linkValues(link) {
+				message = strings.ReplaceAll(message, value, "<value>")
+			}
+		}
+	}
 	const max = 200
 	if runes := []rune(message); len(runes) > max {
 		message = string(runes[:max]) + "…"

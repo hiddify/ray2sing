@@ -104,3 +104,21 @@ hysteria2://pass@203.0.113.5:443?sni=example.com&obfs=salamander&obfs-password=x
 		{Number: 3, Reason: "vless:// parse fm: unexpected end of JSON input"},
 	}, skipped.Links)
 }
+
+// The reason reaches the user and the logs: it may name a kind that is not known, and no other value.
+func TestH_ReasonHasNoValueOfTheLink(t *testing.T) {
+	vmess := "vmess://" + base64.StdEncoding.EncodeToString([]byte(`{"add":"sekrethost.example","port":"sekretport","id":"sekretuuid","ps":"sekretname","net":"ws","path":"/sekretpath"}`))
+	for link, values := range map[string][]string{
+		"vless://sekretuuid:sekretpass@sekrethost.example:8443/sekretpath?type=ws&sni=sekret%20sni&pbk=sekretkey&fm=%7B%22a%22%3A%22sekretjson%22%7D#sekretname": {
+			"sekretuuid", "sekretpass", "sekrethost.example", "sekretpath", "sekret sni", "sekret%20sni", "sekretkey", "sekretjson", "sekretname"},
+		vmess: {"sekrethost.example", "sekretport", "sekretuuid", "sekretname", "/sekretpath"},
+		"ss://" + base64.StdEncoding.EncodeToString([]byte("aes-128-gcm:sekretpass")) + "@sekrethost.example:1#x": {"sekretpass", "sekrethost.example"},
+		"[Interface]\nPrivateKey = sekretkey=\nAddress = 10.9.8.7/32":                                             {"sekretkey=", "10.9.8.7/32"},
+	} {
+		for _, value := range values {
+			require.NotContains(t, redact("bad value: "+value+" here", link), "sekret", "%s in %s", value, link)
+			require.NotContains(t, redact("bad value: "+value+" here", link), "10.9.8.7")
+		}
+	}
+	require.Equal(t, "unknown obfs type: xplus", redact("unknown obfs type: xplus", "hysteria2://sekret@h.example:1?obfs=xplus"))
+}
