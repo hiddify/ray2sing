@@ -289,7 +289,7 @@ func generateConfig(ctx context.Context, input string, useXrayWhenPossible bool)
 			outbounds, endpoints, counter = outbounds[:readOutbounds], endpoints[:readEndpoints], read
 		}
 		if counter == read {
-			skipped.addLine(failures.Lines, &lineFailures)
+			skipped.addLine(failures.Lines, config, &lineFailures)
 			continue
 		}
 		for tag, carried := range lineIPv6 {

@@ -87,7 +87,7 @@ vless://b831381d-6324-4d53-ad4f-8cda48b30811@203.0.113.4:443?type=tcp#a -> b
 	require.NoError(t, err)
 	require.Len(t, options.Outbounds, 2)
 	require.Equal(t, &SkippedLinks{Count: 2, FirstReason: "vless:// unknown transport type: nosuch", Links: []SkippedLink{
-		{Number: 2, Reason: "vless:// unknown transport type: nosuch"},
+		{Number: 2, Name: "secret-name", Reason: "vless:// unknown transport type: nosuch"},
 		{Number: 3, Reason: "not supported: happ://"},
 	}}, skipped)
 }
@@ -103,8 +103,8 @@ hysteria2://pass@203.0.113.5:443?sni=example.com&obfs=salamander&obfs-password=x
 	require.NoError(t, err)
 	require.Len(t, options.Outbounds, 2)
 	require.Equal(t, []SkippedLink{
-		{Number: 2, Reason: "hysteria2:// unknown obfs type: nosuch"},
-		{Number: 3, Reason: "vless:// parse fm: unexpected end of JSON input"},
+		{Number: 2, Name: "a", Reason: "hysteria2:// unknown obfs type: nosuch"},
+		{Number: 3, Name: "b", Reason: "vless:// parse fm: unexpected end of JSON input"},
 	}, skipped.Links)
 }
 
@@ -146,4 +146,22 @@ func TestH_ReasonOfAVeryLongLink(t *testing.T) {
 		require.NotContains(t, redact(strings.Repeat("b", 3000)+" "+strings.Repeat("a ", before/8)+secret, "vless://x@h.example:1?l="+strings.Repeat("b", 3000)+"&k="+secret), "sekret")
 	}
 	require.NotContains(t, redact(`netip.ParsePrefix("fd00::sekret/128")`, "wireguard://k@h.example:1?address=10.9.8.7/32,fd00::sekret/128"), "sekret")
+}
+
+func TestH_NameOfALinkLeftOut(t *testing.T) {
+	vmess := base64.StdEncoding.EncodeToString([]byte(`{"add":"203.0.113.1","ps":"in the json"}`))
+	for link, want := range map[string]string{
+		"vless://u@h.example:1?type=x#%D9%BE%D8%AA%D8%B1%D9%86%DB%8C%D9%87%D8%A7%201": "پترنیها 1",
+		"vless://u@h.example:1?type=x#50% off":                                        "50% off",
+		"vless://u@h.example:1?type=x#a -> b":                                         "a -> b",
+		"vless://u@h.example:1?type=x#first -> trojan://p@h.example:1#second":         "first",
+		"vless://u@h.example:1?type=x":                                                "",
+		"vmess://" + vmess:                                                            "in the json",
+		"vmess://broken#outside":                                                      "outside",
+		"text with a # sign":                                                          "",
+		"trojan://p@h.example:1#two%0Alines":                                          "two lines",
+	} {
+		require.Equal(t, want, cleanName(linkName(link)), link)
+	}
+	require.Len(t, []rune(cleanName(strings.Repeat("ن", 5000))), maxLinkName+1)
 }

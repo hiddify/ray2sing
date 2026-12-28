@@ -121,3 +121,26 @@ func TestFinalMaskMirage(t *testing.T) {
 		t.Fatal("a bad mirage layout was accepted")
 	}
 }
+
+// patterniha's Decoy222 dialMode is the decoy222 mask next to the socket; such links were left out
+// ("dialMode: unsupported mode decoy222.auto.chatgpt.com").
+func TestFinalMaskDialModeDecoy222(t *testing.T) {
+	const link = "vless://dffb7646-1656-427a-8187-9c056a6a5fd5@1.2.3.4:443?security=tls&sni=example.com&fp=chrome&dialMode="
+	for mode, want := range map[string]string{
+		"Decoy222.auto.chatgpt.com":          `{"mode":"auto.chatgpt.com"}`,
+		"Decoy222.chatgpt.com":               `{"mode":"chatgpt.com"}`,
+		"Decoy222.swap.17.ChatGPT.com":       `{"mode":"swap.17.chatgpt.com"}`,
+		"Decoy222.embed.chatgpt.com":         `{"mode":"embed.chatgpt.com"}`,
+		"decoy222.fullhello.md5.chatgpt.com": `{"mode":"fullhello.md5.chatgpt.com"}`,
+	} {
+		mask := finalMaskOf(t, link+mode+"#decoy")
+		if mask == nil || len(mask.TCP) != 1 || mask.TCP[0].Type != "decoy222" || string(mask.TCP[0].Settings) != want {
+			t.Errorf("%s: %+v", mode, mask)
+		}
+	}
+	for _, mode := range []string{"Decoy222", "Decoy222.auto", "Decoy222.0.chatgpt.com", "Decoy222.auto.a.com%3Boob.0"} {
+		if _, err := ray2sing.Ray2SingboxOptions(context.Background(), link+mode+"#x", false); err == nil {
+			t.Errorf("dialMode=%s accepted", mode)
+		}
+	}
+}

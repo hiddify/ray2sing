@@ -69,7 +69,8 @@ func parseFinalMask(config string) (*T.FinalMaskOptions, error) {
 var dialModeQueryPattern = regexp.MustCompile(`[?&]dialMode=([^&#]*)`)
 
 // dialModeMask is the tcp mask of a link's dialMode= (Xray's sockopt.dialMode), or nil without
-// one. "oob.<b>,<b>,..." sends the first writes with those bytes as TCP urgent data, the oob mask.
+// one: "oob.<b>,<b>,..." sends the first writes with those bytes as TCP urgent data, the oob mask, and
+// "Decoy222.auto.<name>" and the like send a decoy ClientHello first, the decoy222 mask.
 func dialModeMask(config string) (*T.FinalMaskItem, error) {
 	match := dialModeQueryPattern.FindStringSubmatch(config)
 	if match == nil {
@@ -82,6 +83,14 @@ func dialModeMask(config string) (*T.FinalMaskItem, error) {
 	mode = strings.ToLower(strings.TrimSpace(mode))
 	if mode == "" {
 		return nil, nil
+	}
+	if decoy, isDecoy := strings.CutPrefix(mode, "decoy222."); isDecoy {
+		settings, _ := json.Marshal(map[string]string{"mode": decoy})
+		mask := T.FinalMaskItem{Type: "decoy222", Settings: settings}
+		if _, err := finalmask.Build(&T.FinalMaskOptions{TCP: []T.FinalMaskItem{mask}}); err != nil {
+			return nil, E.Cause(err, "dialMode")
+		}
+		return &mask, nil
 	}
 	list, isOOB := strings.CutPrefix(mode, "oob.")
 	if !isOOB {
