@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -116,9 +117,8 @@ func AWGSingboxTxt(content string) (*T.Endpoint, error) {
 		s1, s2, s3, s4                     int
 		h1, h2, h3, h4, i1, i2, i3, i4, i5 string
 
-		peer     T.AwgPeerOptions
-		reserved []uint8
-		awg3     T.AwgOptions // the AmneziaWG 3.x values
+		peers []T.WireGuardPeer
+		awg3  T.AwgOptions // the AmneziaWG 3.x values
 	)
 
 	section := ""
@@ -133,7 +133,10 @@ func AWGSingboxTxt(content string) (*T.Endpoint, error) {
 
 		// Section header
 		if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
-			section = strings.ToLower(strings.Trim(line, "[]"))
+			section = strings.ToLower(strings.TrimSpace(strings.Trim(line, "[]")))
+			if section == "peer" {
+				peers = append(peers, T.WireGuardPeer{})
+			}
 			continue
 		}
 
@@ -147,73 +150,74 @@ func AWGSingboxTxt(content string) (*T.Endpoint, error) {
 
 		switch section {
 		case "interface":
-			switch key {
-			case "Name": // the "# Name" comment, see confNamePattern
+			switch strings.ToLower(key) { // as WireGuard's own tools, in any case
+			case "name": // the "# Name" comment, see confNamePattern
 				name = val
-			case "PrivateKey":
+			case "privatekey":
 				privateKey = val
-			case "MTU":
+			case "mtu":
 				v, _ := strconv.Atoi(val)
 				mtu = uint32(v)
 
-			case "Address":
+			case "address":
 				prefixes, err := parsePrefixes(val)
 				if err != nil {
 					return nil, fmt.Errorf("invalid Address: %w", err)
 				}
 				addresses = append(addresses, prefixes...)
-			case "Jc":
+			case "jc":
 				jc, _ = strconv.Atoi(val)
-			case "Jmin":
+			case "jmin":
 				jmin, _ = strconv.Atoi(val)
-			case "Jmax":
+			case "jmax":
 				jmax, _ = strconv.Atoi(val)
 
-			case "S1":
+			case "s1":
 				s1, _ = strconv.Atoi(val)
-			case "S2":
+			case "s2":
 				s2, _ = strconv.Atoi(val)
-			case "S3":
+			case "s3":
 				s3, _ = strconv.Atoi(val)
-			case "S4":
+			case "s4":
 				s4, _ = strconv.Atoi(val)
-			case "H1":
+			case "h1":
 				h1 = val
-			case "H2":
+			case "h2":
 				h2 = val
-			case "H3":
+			case "h3":
 				h3 = val
-			case "H4":
+			case "h4":
 				h4 = val
-			case "I1":
+			case "i1":
 				i1 = val
-			case "I2":
+			case "i2":
 				i2 = val
-			case "I3":
+			case "i3":
 				i3 = val
-			case "I4":
+			case "i4":
 				i4 = val
-			case "I5":
+			case "i5":
 				i5 = val
 			default:
 				setAwg3Option(&awg3, normalizeStr(key), val)
 			}
 
 		case "peer":
-			switch key {
-			case "PublicKey":
+			peer := &peers[len(peers)-1]
+			switch strings.ToLower(key) { // as WireGuard's own tools, in any case
+			case "publickey":
 				peer.PublicKey = val
-			case "PresharedKey":
-				peer.PresharedKey = val
+			case "presharedkey":
+				peer.PreSharedKey = val
 
-			case "AllowedIPs":
+			case "allowedips":
 				prefixes, err := parsePrefixes(val)
 				if err != nil {
 					return nil, fmt.Errorf("invalid AllowedIPs: %w", err)
 				}
 				peer.AllowedIPs = append(peer.AllowedIPs, prefixes...)
 
-			case "Endpoint":
+			case "endpoint":
 				host, portStr, err := net.SplitHostPort(val)
 				if err != nil {
 					return nil, fmt.Errorf("invalid Endpoint: %w", err)
@@ -225,12 +229,12 @@ func AWGSingboxTxt(content string) (*T.Endpoint, error) {
 				peer.Address = host
 				peer.Port = uint16(port)
 
-			case "PersistentKeepalive":
+			case "persistentkeepalive":
 				peer.PersistentKeepaliveInterval = persistentKeepalive(val)
-			case "Reserved": // WARP generators write the client id so
+			case "reserved": // WARP generators write the client id so
 				for _, part := range strings.Split(val, ",") {
 					if num, err := strconv.ParseUint(strings.TrimSpace(part), 10, 8); err == nil {
-						reserved = append(reserved, uint8(num))
+						peer.Reserved = append(peer.Reserved, uint8(num))
 					}
 				}
 			}
@@ -241,14 +245,15 @@ func AWGSingboxTxt(content string) (*T.Endpoint, error) {
 		return nil, errors.New("missing PrivateKey")
 	}
 
-	if peer.Address == "" || peer.Port == 0 {
+	server := slices.IndexFunc(peers, func(peer T.WireGuardPeer) bool { return peer.Address != "" && peer.Port != 0 })
+	if server < 0 {
 		return nil, errors.New("missing peer Endpoint")
 	}
-	if len(peer.AllowedIPs) == 0 {
-		peer.AllowedIPs = badoption.Listable[netip.Prefix]([]netip.Prefix{
-			netip.MustParsePrefix("0.0.0.0/0"), netip.MustParsePrefix("::/0"),
-		})
+	if !slices.ContainsFunc(peers, func(peer T.WireGuardPeer) bool { return len(peer.AllowedIPs) > 0 }) {
+		peers[server].AllowedIPs = T.LegacyListable[netip.Prefix]{netip.MustParsePrefix("0.0.0.0/0"), netip.MustParsePrefix("::/0")}
 	}
+	// nothing is ever sent to a peer without addresses, and the endpoint refuses one
+	peers = slices.DeleteFunc(peers, func(peer T.WireGuardPeer) bool { return len(peer.AllowedIPs) == 0 })
 	awg := T.AwgOptions{
 		Jc:   jc,
 		Jmin: jmin,
@@ -283,17 +288,7 @@ func AWGSingboxTxt(content string) (*T.Endpoint, error) {
 		PrivateKey: privateKey,
 		Address:    badoption.Listable[netip.Prefix](addresses),
 		MTU:        mtu,
-		Peers: []T.WireGuardPeer{
-			T.WireGuardPeer{
-				Address:                     peer.Address,
-				Port:                        peer.Port,
-				PreSharedKey:                peer.PresharedKey,
-				PublicKey:                   peer.PublicKey,
-				AllowedIPs:                  T.LegacyListable[netip.Prefix](peer.AllowedIPs),
-				PersistentKeepaliveInterval: peer.PersistentKeepaliveInterval,
-				Reserved:                    reserved,
-			},
-		},
+		Peers:      peers,
 	}
 	if !awg.IsAvailble() {
 		if name == "" {

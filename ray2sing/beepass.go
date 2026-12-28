@@ -1,13 +1,16 @@
 package ray2sing
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	T "github.com/sagernet/sing-box/option"
+	E "github.com/sagernet/sing/common/exceptions"
 )
 
 type beepassData struct {
@@ -19,20 +22,30 @@ type beepassData struct {
 	Name       string `json:"name"`
 }
 
-func fetchSSConf(parsedURL *url.URL) ([]byte, error) {
+// The links of a text are read one after another, so a server that does not answer holds up all of them.
+var (
+	ssconfTimeout      = 20 * time.Second
+	ssconfTotalTimeout = time.Minute // of all the ssconf links of one text
+)
 
-	// Construct the HTTP URL
-	httpURL := "https://" + parsedURL.Host + parsedURL.Path
+const ssconfSizeMax = 64 << 10 // it is one server
 
-	// Make the HTTP request
-	resp, err := http.Get(httpURL)
+func fetchSSConf(ctx context.Context, parsedURL *url.URL) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, ssconfTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://"+parsedURL.Host+parsedURL.Path, nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return nil, err
 	}
 	defer resp.Body.Close()
-
-	// Read the response body
-	body, err := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusOK {
+		return nil, E.New("ssconf: the server answered ", resp.Status)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, ssconfSizeMax))
 	if err != nil {
 		return nil, err
 	}
@@ -52,11 +65,15 @@ func parseAndFetchBeePass(body []byte) (*beepassData, error) {
 }
 
 func BeepassSingbox(beepassUrl string) (*T.Outbound, error) {
+	return beepassSingbox(context.Background(), beepassUrl)
+}
+
+func beepassSingbox(ctx context.Context, beepassUrl string) (*T.Outbound, error) {
 	parsedURL, err := url.Parse(beepassUrl)
 	if err != nil {
 		return nil, err
 	}
-	body, err := fetchSSConf(parsedURL)
+	body, err := fetchSSConf(ctx, parsedURL)
 	if err != nil {
 		return nil, err
 	}

@@ -25,6 +25,9 @@ import (
 // server name is Cloudflare's (or missing, which is Cloudflare's). A link to another MASQUE
 // server stays a masque outbound, and needs its device key.
 func MasqueLinkSingbox(link string) (*T.Outbound, *T.Endpoint, error) {
+	if _, err := innerLinks(link); err != nil {
+		return nil, nil, err
+	}
 	out, err := MasqueSingbox(link)
 	if err != nil {
 		return nil, nil, err

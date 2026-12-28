@@ -2,9 +2,11 @@ package ray2sing
 
 import (
 	"encoding/json"
+	"fmt"
 	"net"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -240,22 +242,42 @@ func isIPv6Endpoint(endpoint string) bool {
 	return err == nil && addr.Is6()
 }
 
+// maxInnerLinks is how many links may be one inside the other. Each level is escaped once more, so reading a
+// long nest took seconds, and nobody has a use for one.
+const maxInnerLinks = 8
+
 // expandInnerLinks writes a masque:// link with an inner link as the chain "inner -> outer":
-// the inner tunnel runs through the outer one.
+// the inner tunnel runs through the outer one. A nest that is too deep is left as it is, for
+// MasqueLinkSingbox to refuse.
 func expandInnerLinks(config string) string {
-	if !strings.HasPrefix(config, "masque://") || strings.Contains(config, " -> ") {
-		return config
-	}
-	u, err := parseLinkURL(config)
+	links, err := innerLinks(config)
 	if err != nil {
 		return config
 	}
-	query := u.Query()
-	inner := query.Get("inner")
-	if inner == "" {
-		return config
+	slices.Reverse(links)
+	return strings.Join(links, " -> ")
+}
+
+// innerLinks is config without its inner link, then that link without its own, and so on.
+func innerLinks(config string) ([]string, error) {
+	var links []string
+	for strings.HasPrefix(config, "masque://") && !strings.Contains(config, " -> ") {
+		u, err := parseLinkURL(config)
+		if err != nil {
+			break
+		}
+		query := u.Query()
+		inner := query.Get("inner")
+		if inner == "" {
+			break
+		}
+		if len(links) == maxInnerLinks {
+			return nil, fmt.Errorf("masque: more than %d inner links, one inside the other", maxInnerLinks)
+		}
+		query.Del("inner")
+		u.RawQuery = query.Encode()
+		links = append(links, u.String())
+		config = inner
 	}
-	query.Del("inner")
-	u.RawQuery = query.Encode()
-	return expandInnerLinks(inner) + " -> " + u.String()
+	return append(links, config), nil
 }

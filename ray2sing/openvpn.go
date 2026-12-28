@@ -466,16 +466,17 @@ func ovpnConnectionTag(line string) (opened, closed bool) {
 // none; spaces may pad the tag's name ("</ ca >"), as in the tag that opens the block. It
 // compares without lowering line, whose byte offsets lowering may shift (non-ASCII, invalid UTF-8).
 func ovpnBlockEnd(line, name string) int {
+	// from ">" to ">", each with the last "</" before it, as a name has neither: a line full of "</" is read once
 	for from := 0; ; {
-		start := strings.Index(line[from:], "</")
-		if start < 0 {
+		length := strings.IndexByte(line[from:], '>')
+		if length < 0 {
 			return -1
 		}
-		start += from
-		if end := strings.IndexByte(line[start:], '>'); end >= 0 && strings.EqualFold(strings.TrimSpace(line[start+2:start+end]), name) {
-			return start
+		end := from + length
+		if tag := strings.LastIndex(line[from:end], "</"); tag >= 0 && strings.EqualFold(strings.TrimSpace(line[from+tag+2:end]), name) {
+			return from + tag
 		}
-		from = start + 2
+		from = end + 1
 	}
 }
 

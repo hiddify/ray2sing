@@ -672,8 +672,13 @@ func linkECHOptions(value string, queryServerName string) *option.OutboundECHOpt
 	if !toBool(value, true) || (value == "" && queryServerName == "") {
 		return nil
 	}
-	options := getECHOptions(value)
-	if queryServerName != "" {
+	return ECHOptions(value, queryServerName)
+}
+
+// ECHOptions is ECH that is on, with a base64 config or the domain to query for one, when given.
+func ECHOptions(config string, queryServerName string) *option.OutboundECHOptions {
+	options := getECHOptions(config)
+	if queryServerName = strings.TrimSpace(queryServerName); queryServerName != "" {
 		options.QueryServerName = queryServerName
 	}
 	return options

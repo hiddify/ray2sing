@@ -33,6 +33,9 @@ func decodeVmess(vmessConfig string) (map[string]string, error) {
 	if strdata["ps"] == "" {
 		strdata["ps"] = name
 	}
+	if insecure, ok := strdata["allowInsecure"]; ok { // the keys of the JSON are not normalized
+		strdata["allowinsecure"] = insecure
+	}
 	cleanLinkValues(strdata)
 	return strdata, nil
 }

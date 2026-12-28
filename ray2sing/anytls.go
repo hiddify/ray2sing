@@ -23,18 +23,21 @@ func AnyTLSSingbox(anytlsURL string) (*T.Outbound, error) {
 	if sni == "" && !isIPOnly(u.Hostname) {
 		sni = u.Hostname
 	}
-	tls := &T.OutboundTLSOptions{
-		Enabled:    true,
-		ServerName: sni,
-		Insecure:   linkInsecure(decoded),
+	if !isReality(decoded) {
+		decoded["security"] = "tls" // always, whatever the link says
 	}
+	decoded["sni"] = sni
+	tls := getTLSOptions(decoded).TLS
+	tls.ServerName = sni // no transport here, whose host it could be
+	tls.Insecure = linkInsecure(decoded)
+	tls.ALPN = nil
 	for _, protocol := range strings.Split(decoded["alpn"], ",") {
 		if protocol = strings.TrimSpace(protocol); protocol != "" {
 			tls.ALPN = append(tls.ALPN, protocol)
 		}
 	}
-	if fp := decoded["fp"]; fp != "" {
-		tls.UTLS = &T.OutboundUTLSOptions{Enabled: true, Fingerprint: fp}
+	if isReality(decoded) {
+		tls.Reality = getRealityOptions(decoded)
 	}
 	dialer := getDialerOptions(decoded)
 	// the anytls outbound refuses tcp_fast_open

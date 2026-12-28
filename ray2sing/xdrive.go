@@ -53,6 +53,9 @@ func getXDriveTransport(decoded map[string]string) (*option.V2RayTransportOption
 	if err := json.Unmarshal([]byte(content), &settings); err != nil {
 		return nil, E.Cause(err, "xdrive: parse the xdrive parameter")
 	}
+	if settings.Service == "local" { // keeps its data in remoteFolder, on this device's own disk: no way to a server
+		return nil, E.New("xdrive: the service local is refused, a link writes no files on this device")
+	}
 	options := option.V2RayXDriveOptions{
 		Service:           settings.Service,
 		RemoteFolder:      settings.RemoteFolder,

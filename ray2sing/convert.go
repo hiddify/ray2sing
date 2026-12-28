@@ -100,6 +100,11 @@ type OutEnd struct {
 }
 
 func processSingleConfig(config string, useXrayWhenPossible bool) (outend *OutEnd, err error) {
+	return processConfig(context.Background(), config, useXrayWhenPossible)
+}
+
+// processConfig is processSingleConfig; ctx bounds what the reading of a link fetches.
+func processConfig(ctx context.Context, config string, useXrayWhenPossible bool) (outend *OutEnd, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			outend = nil
@@ -121,6 +126,8 @@ func processSingleConfig(config string, useXrayWhenPossible bool) (outend *OutEn
 	}
 	if strings.HasPrefix(config, "masque://") { // a WARP one is a warp endpoint, see MasqueLinkSingbox
 		outend.outbound, outend.endpoint, err = MasqueLinkSingbox(config)
+	} else if strings.HasPrefix(config, "ssconf://") {
+		outend.outbound, err = beepassSingbox(ctx, config)
 	} else if outend.outbound == nil {
 		for k, v := range configTypes {
 			if strings.HasPrefix(config, k) {
@@ -159,13 +166,13 @@ func processSingleConfig(config string, useXrayWhenPossible bool) (outend *OutEn
 }
 
 func GenerateConfigLite(input string, useXrayWhenPossible bool) (*option.Options, error) {
-	options, _, err := generateConfig(input, useXrayWhenPossible)
+	options, _, err := generateConfig(context.Background(), input, useXrayWhenPossible)
 	return options, err
 }
 
 // generateConfig reads the links of input. skipped tells which lines gave no outbound while others did;
 // when none did, err tells it.
-func generateConfig(input string, useXrayWhenPossible bool) (options *option.Options, skipped *SkippedLinks, err error) {
+func generateConfig(ctx context.Context, input string, useXrayWhenPossible bool) (options *option.Options, skipped *SkippedLinks, err error) {
 	// a .ovpn file is one profile, its certificates included: not lines to split and decode
 	if isOpenVPNProfile(input) {
 		endpoint, err := ParseOVPN(input, "", "", "")
@@ -177,6 +184,8 @@ func generateConfig(input string, useXrayWhenPossible bool) (options *option.Opt
 	}
 
 	configArray := expandDecodedConfig(input)
+	ctx, cancel := context.WithTimeout(ctx, ssconfTotalTimeout) // only an ssconf link fetches
+	defer cancel()
 
 	var outbounds []T.Outbound
 	var endpoints []T.Endpoint
@@ -213,7 +222,7 @@ func generateConfig(input string, useXrayWhenPossible bool) (options *option.Opt
 			if isSubscriptionInfoEntry(chain) {
 				continue
 			}
-			outend, err := processSingleConfig(chain, useXrayWhenPossible)
+			outend, err := processConfig(ctx, chain, useXrayWhenPossible)
 
 			if err != nil {
 				fail(chain, err, chain1, config)
@@ -338,7 +347,7 @@ func Ray2SingboxOptionsReport(ctx context.Context, configs string, useXrayWhenPo
 
 	configs, _ = decodeBase64IfNeeded(configs)
 
-	return generateConfig(configs, useXrayWhenPossible)
+	return generateConfig(ctx, configs, useXrayWhenPossible)
 }
 
 // isSubscriptionInfoEntry reports Hiddify panel entries that only show the subscription's usage and
