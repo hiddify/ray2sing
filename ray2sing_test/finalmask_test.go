@@ -144,3 +144,20 @@ func TestFinalMaskDialModeDecoy222(t *testing.T) {
 		}
 	}
 }
+
+// The decoy222 mask can not run with TCP Fast Open: a link with both was read, and never connected.
+func TestFinalMaskDecoy222TurnsTFOOff(t *testing.T) {
+	for query, want := range map[string]bool{
+		"&tfo=1": true,
+		"&tfo=1&dialMode=Decoy222.auto.chatgpt.com":                                                            false,
+		"&tfo=1&fm=" + url.QueryEscape(`{"tcp":[{"type":"decoy222","settings":{"mode":"auto.chatgpt.com"}}]}`): false,
+	} {
+		options, err := ray2sing.Ray2SingboxOptions(context.Background(), "vless://dffb7646-1656-427a-8187-9c056a6a5fd5@1.2.3.4:443?security=tls&sni=example.com&fp=chrome"+query+"#x", false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := options.Outbounds[0].Options.(option.DialerOptionsWrapper).TakeDialerOptions().TCPFastOpen; got != want {
+			t.Errorf("%s: tcp_fast_open %v", query, got)
+		}
+	}
+}
