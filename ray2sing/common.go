@@ -220,7 +220,14 @@ func getFragmentOptions(decoded map[string]string) option.TLSFragmentOptions {
 
 	return trick
 }
+
+// getMuxOptions reads sing-box's multiplex of a link (muxtype and the other mux keys). A link with core=xray is for
+// an Xray server, which has no such multiplex and takes it for a connection to sp.mux.sing-box.arpa: nothing
+// passes. Hiddify Manager writes both on its XHTTP links when its mux setting is on; other apps ignore the mux keys.
 func getMuxOptions(decoded map[string]string) *option.OutboundMultiplexOptions {
+	if strings.EqualFold(decoded["core"], "xray") {
+		return nil
+	}
 	mux := option.OutboundMultiplexOptions{}
 	mux.Protocol = decoded["muxtype"]
 	if mux.Protocol == "" {
@@ -231,7 +238,7 @@ func getMuxOptions(decoded map[string]string) *option.OutboundMultiplexOptions {
 	// mux.MinStreams = toInt(decoded["muxsmin"])
 	mux.MaxStreams = toInt(decoded["muxsmax"])
 	mux.MinStreams = toInt(decoded["mux"])
-	mux.Padding = decoded["muxpad"] == "true"
+	mux.Padding = toBool(decoded["muxpad"], false) // Hiddify Manager writes True
 
 	if decoded["muxup"] != "" && decoded["muxdown"] != "" {
 		mux.Brutal = &option.BrutalOptions{
