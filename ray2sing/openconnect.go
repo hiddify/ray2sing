@@ -30,13 +30,15 @@ var openConnectFlavors = map[string]string{
 
 // OpenConnectSingbox reads an openconnect:// link into an openconnect endpoint:
 //
-//	openconnect://<user>:<password>@<server>:<port>/<path>?flavor=anyconnect&group=<name>&sni=<name>&insecure=1&pin=<pin>&no_udp=1#<name>
+//	openconnect://<user>:<password>@<server>:<port>/<path>?flavor=anyconnect&group=<name>&sni=<name>&insecure=1&pin=<pin>&no_udp=1&secret=<camouflage secret>&bmtu=1300#<name>
 //
 // The port is 443 when left out. flavor (or protocol) is the kind of server: anyconnect (the
 // default, also ocserv), gp, fortinet, f5, pulse or nc. group is the login group the server lists,
 // sni another TLS server name than the server's, insecure=1 skips the check of the server
 // certificate, pin lists the certificates to trust instead (pin-sha256:<base64>, as OpenConnect's
 // --servercert), and no_udp=1 keeps the tunnel in TCP. path is for the servers that need one.
+// secret (or camouflage_secret) is the camouflage_secret of an ocserv, which other flavors do not
+// have, and bmtu (or base_mtu) the MTU of the network under the tunnel.
 func OpenConnectSingbox(link string) (*T.Endpoint, error) {
 	u, err := ParseUrl(link, 443)
 	if err != nil {
@@ -72,6 +74,14 @@ func OpenConnectSingbox(link string) (*T.Endpoint, error) {
 		// a "+" of the base64 that was not escaped reads as a space
 		pins := strings.Split(strings.ReplaceAll(pin, " ", "+"), ",")
 		options.TLS.PeerFingerprint = badoption.Listable[string](slices.DeleteFunc(pins, func(s string) bool { return s == "" }))
+	}
+	if flavor == "anyconnect" {
+		// the server compares it as it is, and one with a space cannot be sent: that was a "+"
+		options.CamouflageSecret = strings.ReplaceAll(strings.TrimSpace(getOneOfN(decoded, "", "secret", "camouflage_secret")), " ", "+")
+	}
+	// a number that is no MTU is left out, as a link without it works
+	if mtu, err := strconv.ParseUint(strings.TrimSpace(getOneOfN(decoded, "", "bmtu", "base_mtu")), 10, 16); err == nil {
+		options.BaseMTU = uint32(mtu)
 	}
 	tag := u.Name
 	if tag == "" {

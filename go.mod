@@ -333,4 +333,6 @@ replace github.com/Psiphon-Labs/psiphon-tunnel-core => github.com/hiddify/psipho
 
 replace github.com/sagernet/sing-openvpn => ../hiddify-sing-box/replace/sing-openvpn
 
+replace github.com/sagernet/sing-openconnect => ../hiddify-sing-box/replace/sing-openconnect
+
 replace github.com/sagernet/sing-sstp => ../hiddify-sing-box/replace/sing-sstp

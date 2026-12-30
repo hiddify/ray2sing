@@ -50,3 +50,28 @@ func TestH_OpenConnectLinkUnknownFlavor(t *testing.T) {
 	_, err := OpenConnectSingbox("openconnect://bob:pw@vpn.example.com?flavor=l2tp")
 	require.ErrorContains(t, err, "unknown flavor: l2tp")
 }
+
+func TestH_OpenConnectLinkCamouflage(t *testing.T) {
+	for link, secret := range map[string]string{
+		"openconnect://a:b@vpn.example.com?secret=MySecret":         "MySecret",
+		"openconnect://a:b@vpn.example.com?secret=a%2Bb%40C%26d%3D": "a+b@C&d=",
+		"openconnect://a:b@vpn.example.com?secret=a+b":              "a+b",
+		"openconnect://a:b@vpn.example.com?camouflage_secret=Other": "Other",
+		"openconnect://a:b@vpn.example.com?flavor=ocserv&secret=x":  "x",
+		"openconnect://a:b@vpn.example.com?flavor=gp&secret=x":      "",
+		"openconnect://a:b@vpn.example.com":                         "",
+	} {
+		_, opts := openConnectLink(t, link)
+		require.Equal(t, secret, opts.CamouflageSecret, link)
+		require.Equal(t, "vpn.example.com:443", opts.Server, "the secret is not in the address")
+	}
+}
+
+func TestH_OpenConnectLinkBaseMTU(t *testing.T) {
+	for value, mtu := range map[string]uint32{
+		"bmtu=1300": 1300, "base_mtu=1280": 1280, "bmtu=-1": 0, "bmtu=70000": 0, "bmtu=auto": 0, "bmtu=": 0, "x=1": 0,
+	} {
+		_, opts := openConnectLink(t, "openconnect://a:b@vpn.example.com?"+value)
+		require.Equal(t, mtu, opts.BaseMTU, value)
+	}
+}
