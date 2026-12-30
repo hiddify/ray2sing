@@ -138,12 +138,21 @@ type REALITYConfig struct {
 
 	Fingerprint string `json:"fingerprint"`
 	ServerName  string `json:"server_name"`
-	// Password      string `json:"password"`
+	// Password is the newer Xray name of PublicKey: newer panels write only this one.
+	Password      string `json:"password"`
 	PublicKey     string `json:"public_key"`
 	ShortId       string `json:"short_id"`
 	KeyShare      string `json:"key_share"` // Hiddify only, see getRealityKeyShare
 	Mldsa65Verify string `json:"mldsa65_verify"`
 	// SpiderX       string `json:"spiderX"`
+}
+
+// publicKey returns the server's public key: "password" when it is set, as in Xray, else "publicKey".
+func (c *REALITYConfig) publicKey() string {
+	if c.Password != "" {
+		return c.Password
+	}
+	return c.PublicKey
 }
 
 // parseXHTTPExtra reads the extra of an XHTTP link, which tunes the transport (padding, sizes, a

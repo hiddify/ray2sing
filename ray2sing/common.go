@@ -434,7 +434,7 @@ func getTransportOptions(decoded map[string]string) (*option.V2RayTransportOptio
 						Enabled: true,
 						Reality: &option.OutboundRealityOptions{
 							Enabled:   true,
-							PublicKey: dl.REALITYSettings.PublicKey,
+							PublicKey: dl.REALITYSettings.publicKey(),
 							ShortID:   dl.REALITYSettings.ShortId,
 							KeyShare:  strings.ToLower(dl.REALITYSettings.KeyShare),
 
