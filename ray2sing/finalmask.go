@@ -159,8 +159,8 @@ func applyFinalMask(config string, outend *OutEnd) error {
 		finalMask.UDP = dialer.FinalMask.UDP
 	}
 	dialer.FinalMask = finalMask
-	if finalmask.HasDecoy222(finalMask) {
-		// the decoy needs a connection before the first write, so it wins over tfo=1: with both the
+	if finalmask.RefusesFastOpen(finalMask) != "" {
+		// such a mask needs a connection before the first write, so it wins over tfo=1: with both the
 		// link never connected
 		dialer.TCPFastOpen = false
 	}
