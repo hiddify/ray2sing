@@ -51,8 +51,9 @@ import (
 //	    domain to fetch it for, by default cloudflare-ech.com).
 //	  - packets, with length and interval: Xray's fragment; the ClientHello is split (HTTP/2).
 //	  - the scanner parameters of warp://.
-//	  - remoteDNS, domainStrategy, fm and wnoise, wnoisecount, wnoisedelay, wpayloadsize have no
-//	    counterpart (DNS is sing-box's, the tunnel sends no QUIC noise) and are ignored.
+//	  - wnoise, wnoisecount, wnoisedelay, wpayloadsize: packets before the QUIC handshake (HTTP/3), see
+//	    knockerNoiseMask. fm: Xray's finalmask. fp: the browser whose ClientHello is sent (HTTP/2).
+//	  - remoteDNS and domainStrategy have no counterpart (DNS is sing-box's) and are ignored.
 //	  - "+" in the name is a space, as Java's URLEncoder writes it.
 //
 // Other apps write the endpoint as the link's host, with the device's key as a parameter:
@@ -171,7 +172,9 @@ func MasqueSingbox(link string) (*T.Outbound, error) {
 	}
 	// the core reads an ECH config only as PEM; getECHOptions wraps the link's base64
 	options.MASQUEOutboundTLSOptions.ECH = warpECHOptions(linkECHOptions(param("ech", "ech_config", "ech_config_list"), param("ech_query_server_name")))
-	if param("packets") != "" { // Xray's fragment
+	options.MASQUEOutboundTLSOptions.Fingerprint = param("fp", "fingerprint")
+	options.FinalMask = knockerNoiseMask(u.Params) // the link's fm= takes its place
+	if param("packets") != "" {                    // Xray's fragment
 		options.MASQUEOutboundTLSOptions.Fragment = true
 	}
 	if options.VHTTP == "" && toBool(param("h2"), false) { // h2=1: HTTP/2 only

@@ -249,6 +249,7 @@ func WarpSingbox(url string) (*T.Endpoint, error) {
 		NAT64:                       warpNAT64(param("nat64")),
 		PersistentKeepaliveInterval: uint16(getInt("keepalive")),
 	}
+	options.FinalMask = wireGuardNoiseMask(u.Params) // the link's fm= takes its place
 	out := T.Endpoint{
 		Type:    C.TypeWARP,
 		Tag:     u.Name,

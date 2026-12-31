@@ -2,6 +2,7 @@ package ray2sing
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/sagernet/sing-wireguard/hiddify"
 )
@@ -11,7 +12,11 @@ func convertRange(s string) hiddify.Range {
 	r.UnmarshalJSON([]byte(strconv.Quote(s)))
 	return r
 }
+
 func getWireGuardNoise(d map[string]string, addDefault bool) hiddify.NoiseOptions {
+	if wireGuardNoiseMask(d) != nil {
+		return hiddify.NoiseOptions{}
+	}
 	fake_packet_count := convertRange(getOneOfN(d, "", "ifp", "wnoisecount"))
 
 	fake_packet_delay := convertRange(getOneOfN(d, "", "ifpd", "wnoisedelay"))
@@ -20,7 +25,7 @@ func getWireGuardNoise(d map[string]string, addDefault bool) hiddify.NoiseOption
 
 	fake_packet_mode := d["ifpm"]
 	if wnoise, ok := d["wnoise"]; ok {
-		switch wnoise { // Xray's wnoise
+		switch wnoise = strings.ToLower(strings.TrimSpace(wnoise)); wnoise { // Xray's wnoise
 		case "quic": // QUIC Initials
 			fake_packet_mode = hiddify.NoiseModeQUIC
 		case "random": // plain random bytes, with no header

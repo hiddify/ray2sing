@@ -429,6 +429,19 @@ func AWGSingbox(raw string) (*T.Endpoint, error) {
 	}
 	if isAwg {
 		wgopts.MTU = opts.MTU
+	} else {
+		wgopts.FinalMask = wireGuardNoiseMask(u.Params) // the link's fm= takes its place
+	}
+	if rotation := getOneOfN(u.Params, "", "wrotation", "port_rotation"); rotation != "" {
+		packets, err := strconv.Atoi(rotation)
+		switch {
+		case isAwg:
+			wgopts.FieldErrors = append(wgopts.FieldErrors, T.FieldError{Field: "wrotation", Reason: "only for WireGuard, not for AmneziaWG"})
+		case err != nil || packets < 0:
+			wgopts.FieldErrors = append(wgopts.FieldErrors, T.FieldError{Field: "wrotation", Reason: "not a number of packets"})
+		default:
+			wgopts.PortRotation = packets
+		}
 	}
 	if reservedStr, ok := u.Params["reserved"]; ok {
 		reservedParts := strings.Split(reservedStr, ",")
