@@ -158,7 +158,13 @@ func (c *REALITYConfig) publicKey() string {
 // parseXHTTPExtra reads the extra of an XHTTP link, which tunes the transport (padding, sizes, a
 // separate download server). One escaped twice is unescaped again; a field of the wrong type is left
 // at its default, and so is an extra that is no JSON: v2rayN and v2rayNG keep such a link too.
-func parseXHTTPExtra(extra string) (x XHTTPExtra) {
+func parseXHTTPExtra(extra string) XHTTPExtra {
+	x, _ := readXHTTPExtra(extra)
+	return x
+}
+
+// readXHTTPExtra is parseXHTTPExtra that also tells what could not be read.
+func readXHTTPExtra(extra string) (x XHTTPExtra, err error) {
 	snake, err := xrayExtraToSnake([]byte(extra))
 	for range 2 {
 		if err == nil {
@@ -172,11 +178,11 @@ func parseXHTTPExtra(extra string) (x XHTTPExtra) {
 		snake, err = xrayExtraToSnake([]byte(extra))
 	}
 	if err != nil {
-		return
+		return XHTTPExtra{}, err
 	}
 	var wrongType *json.UnmarshalTypeError
 	if err = json.Unmarshal(snake, &x); err != nil && !errors.As(err, &wrongType) {
-		return XHTTPExtra{}
+		return XHTTPExtra{}, err
 	}
-	return
+	return x, err
 }

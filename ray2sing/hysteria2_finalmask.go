@@ -43,14 +43,17 @@ type xrayHysteriaFinalMask struct {
 //
 // quicParams is not a mask: its congestion and QUIC settings become hysteria2 options, as does
 // its udpHop, the older form of the udphop mask.
-func applyHysteria2FinalMask(link string, opts *T.Hysteria2OutboundOptions) error {
+func applyHysteria2FinalMask(link string, opts *T.Hysteria2OutboundOptions) {
 	content, err := finalMaskParam(link)
 	if err != nil || strings.TrimSpace(content) == "" {
-		return nil // applyFinalMask reports a bad fm
+		return // applyFinalMask reports a bad fm
 	}
 	var fm xrayHysteriaFinalMask
 	if err := sjson.Unmarshal([]byte(content), &fm); err != nil {
-		return nil
+		return
+	}
+	if _, err := parseFinalMask(link); err != nil {
+		fm.UDP = nil // applyFinalMask leaves the masks out, so they take the place of no option here
 	}
 	hopMask := false
 	for _, mask := range fm.UDP {
@@ -64,15 +67,19 @@ func applyHysteria2FinalMask(link string, opts *T.Hysteria2OutboundOptions) erro
 	}
 	q := fm.QuicParams
 	if q == nil {
-		return nil
+		return
+	}
+	// one that can not be read is left out and told, the rest is used
+	unread := func(field string, err error) {
+		opts.FieldErrors = append(opts.FieldErrors, fieldError("fm quicParams."+field, err, link))
 	}
 	up, err := xrayBandwidthMbps(q.BrutalUp)
 	if err != nil {
-		return E.Cause(err, "fm quicParams brutalUp")
+		unread("brutalUp", err)
 	}
 	down, err := xrayBandwidthMbps(q.BrutalDown)
 	if err != nil {
-		return E.Cause(err, "fm quicParams brutalDown")
+		unread("brutalDown", err)
 	}
 	switch strings.ToLower(q.Congestion) {
 	case "", "brutal", "force-brutal":
@@ -81,7 +88,7 @@ func applyHysteria2FinalMask(link string, opts *T.Hysteria2OutboundOptions) erro
 	case "bbr", "reno":
 		// BBR: no up, so sing-box does not pick Brutal (it has no Reno)
 	default:
-		return E.New("fm quicParams: unknown congestion ", q.Congestion)
+		unread("congestion", E.New("unknown congestion control"))
 	}
 	opts.DownMbps = down
 	if q.UDPHop != nil && !hopMask {
@@ -101,7 +108,6 @@ func applyHysteria2FinalMask(link string, opts *T.Hysteria2OutboundOptions) erro
 	}
 	opts.DisablePathMTUDiscovery = opts.DisablePathMTUDiscovery || q.DisablePathMTUDiscovery
 	opts.DisableChromeParrot = opts.DisableChromeParrot || q.DisableChromeParrot
-	return nil
 }
 
 // jsonText is a JSON string or number as text.

@@ -75,12 +75,29 @@ func TestFinalMaskAbsent(t *testing.T) {
 	}
 }
 
-func TestFinalMaskInvalidIsRejected(t *testing.T) {
-	for _, fm := range []string{`{"tcp":[{"type":"nope"}]}`, `{not json`} {
-		_, err := ray2sing.Ray2SingboxOptions(context.Background(),
-			"vless://25da296e-1d96-48ae-9867-4342796cd742@example.com:443?security=tls&type=tcp&fm="+url.QueryEscape(fm)+"#x", false)
-		if err == nil {
-			t.Fatalf("invalid fm %s accepted", fm)
+// fieldErrorsOf are the fields of link that could not be read; its server must be kept.
+func fieldErrorsOf(t *testing.T, link string) map[string]string {
+	t.Helper()
+	options, err := ray2sing.Ray2SingboxOptions(context.Background(), link, false)
+	if err != nil || len(options.Outbounds) != 1 {
+		t.Fatalf("%s: the server is not kept: %v", link, err)
+	}
+	fields := map[string]string{}
+	for _, field := range options.Outbounds[0].Options.(option.DialerOptionsWrapper).TakeDialerOptions().FieldErrors {
+		fields[field.Field] = field.Reason
+	}
+	return fields
+}
+
+// An invalid fm failed the whole link; now the server is kept without it, and the field is told.
+func TestFinalMaskInvalidIsTold(t *testing.T) {
+	for _, fm := range []string{`{"tcp":[{"type":"nope"}]}`, `{"tcp":"nope"}`, `{not json`} {
+		link := "vless://25da296e-1d96-48ae-9867-4342796cd742@example.com:443?security=tls&type=tcp&fm=" + url.QueryEscape(fm) + "#x"
+		if mask := finalMaskOf(t, link); mask != nil {
+			t.Errorf("invalid fm %s used: %+v", fm, mask)
+		}
+		if fields := fieldErrorsOf(t, link); len(fields) != 1 || fields["fm"] == "" {
+			t.Errorf("invalid fm %s: %v", fm, fields)
 		}
 	}
 }
@@ -102,13 +119,13 @@ func TestFinalMaskMergeAndDialModeOOB(t *testing.T) {
 	}
 
 	for _, mode := range []string{"oob.", "oob.256", "tfo"} {
-		if _, err := ray2sing.Ray2SingboxOptions(context.Background(), "vless://dffb7646-1656-427a-8187-9c056a6a5fd5@1.2.3.4:443?security=tls&dialMode="+mode+"#x", false); err == nil {
-			t.Errorf("dialMode=%s accepted", mode)
+		if fields := fieldErrorsOf(t, "vless://dffb7646-1656-427a-8187-9c056a6a5fd5@1.2.3.4:443?security=tls&dialMode="+mode+"#x"); len(fields) != 1 || fields["dialMode"] == "" {
+			t.Errorf("dialMode=%s: %v", mode, fields)
 		}
 	}
 }
 
-// A mirage mask in fm= is kept, and a bad layout is refused like any bad mask.
+// A mirage mask in fm= is kept, and a bad layout is told like any bad mask.
 func TestFinalMaskMirage(t *testing.T) {
 	fm := finalMaskOf(t, "vless://25da296e-1d96-48ae-9867-4342796cd742@example.com:443?security=reality&sni=example.com&type=tcp&fm="+
 		url.QueryEscape(`{"tcp":[{"type":"mirage","settings":{"offset":4,"layout":"single"}}]}`)+"#mirage")
@@ -116,9 +133,9 @@ func TestFinalMaskMirage(t *testing.T) {
 		!strings.Contains(string(fm.TCP[0].Settings), `"layout":"single"`) {
 		t.Fatalf("unexpected final mask: %+v", fm)
 	}
-	if _, err := ray2sing.Ray2SingboxOptions(context.Background(), "vless://25da296e-1d96-48ae-9867-4342796cd742@example.com:443?security=tls&type=tcp&fm="+
-		url.QueryEscape(`{"tcp":[{"type":"mirage","settings":{"layout":"both"}}]}`)+"#x", false); err == nil {
-		t.Fatal("a bad mirage layout was accepted")
+	if fields := fieldErrorsOf(t, "vless://25da296e-1d96-48ae-9867-4342796cd742@example.com:443?security=tls&type=tcp&fm="+
+		url.QueryEscape(`{"tcp":[{"type":"mirage","settings":{"layout":"both"}}]}`)+"#x"); fields["fm"] == "" {
+		t.Fatal("a bad mirage layout is not told")
 	}
 }
 
@@ -139,8 +156,8 @@ func TestFinalMaskDialModeDecoy222(t *testing.T) {
 		}
 	}
 	for _, mode := range []string{"Decoy222", "Decoy222.auto", "Decoy222.0.chatgpt.com", "Decoy222.auto.a.com%3Boob.0"} {
-		if _, err := ray2sing.Ray2SingboxOptions(context.Background(), link+mode+"#x", false); err == nil {
-			t.Errorf("dialMode=%s accepted", mode)
+		if fields := fieldErrorsOf(t, link+mode+"#x"); len(fields) != 1 || fields["dialMode"] == "" {
+			t.Errorf("dialMode=%s: %v", mode, fields)
 		}
 	}
 }

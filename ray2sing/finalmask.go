@@ -47,18 +47,18 @@ func finalMaskParam(config string) (string, error) {
 func parseFinalMask(config string) (*T.FinalMaskOptions, error) {
 	content, err := finalMaskParam(config)
 	if err != nil {
-		return nil, E.Cause(err, "decode fm")
+		return nil, E.Cause(err, "decode")
 	}
 	if strings.TrimSpace(content) == "" {
 		return nil, nil
 	}
 	var options T.FinalMaskOptions
 	if err := sjson.Unmarshal([]byte(content), &options); err != nil {
-		return nil, E.Cause(err, "parse fm")
+		return nil, err
 	}
 	renameMkcpMasks(options.UDP)
 	if _, err := finalmask.Build(&options); err != nil {
-		return nil, E.Cause(err, "fm")
+		return nil, err
 	}
 	if options.IsEmpty() {
 		return nil, nil
@@ -78,7 +78,7 @@ func dialModeMask(config string) (*T.FinalMaskItem, error) {
 	}
 	mode, err := url.QueryUnescape(match[1])
 	if err != nil {
-		return nil, E.Cause(err, "dialMode")
+		return nil, err
 	}
 	mode = strings.ToLower(strings.TrimSpace(mode))
 	if mode == "" {
@@ -88,19 +88,19 @@ func dialModeMask(config string) (*T.FinalMaskItem, error) {
 		settings, _ := json.Marshal(map[string]string{"mode": decoy})
 		mask := T.FinalMaskItem{Type: "decoy222", Settings: settings}
 		if _, err := finalmask.Build(&T.FinalMaskOptions{TCP: []T.FinalMaskItem{mask}}); err != nil {
-			return nil, E.Cause(err, "dialMode")
+			return nil, err
 		}
 		return &mask, nil
 	}
 	list, isOOB := strings.CutPrefix(mode, "oob.")
 	if !isOOB {
-		return nil, E.New("dialMode: unsupported mode ", mode)
+		return nil, E.New("unsupported mode ", mode)
 	}
 	var oobBytes []int
 	for _, part := range strings.Split(list, ",") {
 		n, err := strconv.Atoi(strings.TrimSpace(part))
 		if err != nil || n < 0 || n > 255 {
-			return nil, E.New("dialMode: invalid byte ", part, " in ", mode)
+			return nil, E.New("invalid byte ", part, " in ", mode)
 		}
 		oobBytes = append(oobBytes, n)
 	}
@@ -110,15 +110,22 @@ func dialModeMask(config string) (*T.FinalMaskItem, error) {
 
 // applyFinalMask sets the link's fm= finalmask on the outbound/endpoint dialer, with its dialMode=
 // as the last tcp mask: in Xray the dial mode works on the socket, under every finalmask mask.
+//
+// One of them that can not be read (cut short, a text in its place, a mask that is not known) does not take
+// the server with it: it is left out, as v2rayNG does with an fm that is no JSON, and told in FieldErrors.
 func applyFinalMask(config string, outend *OutEnd) error {
+	var fieldErrors []T.FieldError
 	linkMask, err := parseFinalMask(config)
 	if err != nil {
-		return err
+		linkMask = nil
+		fieldErrors = append(fieldErrors, fieldError("fm", err, config))
 	}
 	dialMode, err := dialModeMask(config)
 	if err != nil {
-		return err
+		dialMode = nil
+		fieldErrors = append(fieldErrors, fieldError("dialMode", err, config))
 	}
+	fieldErrors = append(fieldErrors, xhttpExtraErrors(config, outend)...)
 	finalMask := linkMask
 	if dialMode != nil {
 		if finalMask == nil {
@@ -126,7 +133,7 @@ func applyFinalMask(config string, outend *OutEnd) error {
 		}
 		finalMask.TCP = append(finalMask.TCP, *dialMode)
 	}
-	if finalMask == nil {
+	if finalMask == nil && len(fieldErrors) == 0 {
 		return nil
 	}
 	var options any
@@ -137,9 +144,17 @@ func applyFinalMask(config string, outend *OutEnd) error {
 	}
 	wrapper, ok := options.(T.DialerOptionsWrapper)
 	if !ok {
+		if finalMask == nil {
+			return nil // only errors, and nowhere to keep them
+		}
 		return E.New("fm: this config type has no dialer")
 	}
 	dialer := wrapper.TakeDialerOptions()
+	dialer.FieldErrors = append(dialer.FieldErrors, fieldErrors...)
+	if finalMask == nil {
+		wrapper.ReplaceDialerOptions(dialer)
+		return nil
+	}
 	if linkMask == nil && dialer.FinalMask != nil { // dialMode= next to the masks of an mKCP link
 		finalMask.UDP = dialer.FinalMask.UDP
 	}

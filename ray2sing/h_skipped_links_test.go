@@ -97,15 +97,64 @@ func TestH_LinkThatCanNotBeStoredIsLeftOut(t *testing.T) {
 	options, skipped, err := Ray2SingboxOptionsReport(context.Background(), goodLink+`
 # a comment is not counted
 hysteria2://secretpass@203.0.113.5:443?sni=example.com&obfs=nosuch&obfs-password=secretobfs#a
-vless://b831381d-6324-4d53-ad4f-8cda48b30811@203.0.113.1:8080?security=none&type=ws&path=/a&fm={#b
+vless://b831381d-6324-4d53-ad4f-8cda48b30811@203.0.113.1:8080?security=none&type=nosuch&path=/a#b
 hysteria2://pass@203.0.113.5:443?sni=example.com&obfs=salamander&obfs-password=x#c
 `, false)
 	require.NoError(t, err)
 	require.Len(t, options.Outbounds, 2)
 	require.Equal(t, []SkippedLink{
 		{Number: 2, Name: "a", Reason: "hysteria2:// unknown obfs type: nosuch"},
-		{Number: 3, Name: "b", Reason: "vless:// parse fm: unexpected end of JSON input"},
+		{Number: 3, Name: "b", Reason: "vless:// unknown transport type: nosuch"},
 	}, skipped.Links)
+}
+
+// hiddify-app#3201: an fm= that could not be read left out a server that other apps connect to.
+func TestH_FieldsThatCanNotBeReadAreTold(t *testing.T) {
+	read := func(link string) (T.DialerOptions, *SkippedLinks) {
+		options, skipped, err := Ray2SingboxOptionsReport(context.Background(), link+"#a", false)
+		require.NoError(t, err, link)
+		require.Len(t, options.Outbounds, 1, link)
+		return options.Outbounds[0].Options.(T.DialerOptionsWrapper).TakeDialerOptions(), skipped
+	}
+	const vless = "vless://b831381d-6324-4d53-ad4f-8cda48b30811@203.0.113.1:8080?security=none"
+	for _, fm := range []string{"https://t.me/x", "{", `%7B%22tcp%22%3A%5B`, "none", "1", `"x"`, "[]"} {
+		for _, link := range []string{vless + "&type=ws&fm=", "trojan://pass@203.0.113.1:8080?type=ws&fm="} {
+			dialer, skipped := read(link + fm)
+			require.Zero(t, skipped.Count, fm)
+			require.Nil(t, dialer.FinalMask, fm)
+			require.Len(t, dialer.FieldErrors, 1, fm)
+			require.Equal(t, "fm", dialer.FieldErrors[0].Field)
+			require.NotEmpty(t, dialer.FieldErrors[0].Reason)
+			require.NotContains(t, dialer.FieldErrors[0].Reason, "t.me", "no value of the link")
+		}
+	}
+	// each field on its own; the masks an mKCP link has of its own stay
+	dialer, _ := read(vless + "&type=kcp&seed=x&dialMode=tfo&fm={")
+	require.Len(t, dialer.FinalMask.UDP, 1)
+	require.Equal(t, []string{"fm", "dialMode"}, []string{dialer.FieldErrors[0].Field, dialer.FieldErrors[1].Field})
+	dialer, _ = read(vless + "&type=kcp&seed=x&dialMode=oob.0&fm={")
+	require.Len(t, dialer.FinalMask.UDP, 1)
+	require.Len(t, dialer.FinalMask.TCP, 1)
+	require.Len(t, dialer.FieldErrors, 1)
+	// the extra of XHTTP was dropped without a word
+	dialer, _ = read(vless + "&type=xhttp&extra=nojson")
+	require.Equal(t, "extra", dialer.FieldErrors[0].Field)
+	dialer, _ = read(vless + `&type=xhttp&extra={"noGRPCHeader":"sekretvalue"}`)
+	require.Equal(t, []T.FieldError{{Field: "extra.no_grpc_header", Reason: "not of the right type: string"}}, dialer.FieldErrors)
+	dialer, _ = read(vless + `&type=xhttp&extra={"noGRPCHeader":true}`)
+	require.Empty(t, dialer.FieldErrors)
+	dialer, _ = read(vless + "&type=ws&extra=nojson")
+	require.Empty(t, dialer.FieldErrors, "not used by this transport")
+
+	// hysteria2: the rest of quicParams is used, and a mask left out does not take the link's obfs with it
+	options, _, err := Ray2SingboxOptionsReport(context.Background(), `hysteria2://pass@203.0.113.5:443?obfs=salamander&obfs-password=x&fm={"udp":[{"type":"salamander","settings":{"password":"x"}},{"type":"nosuch"}],"quicParams":{"congestion":"nosuch","brutalDown":"100 mbps","maxIdleTimeout":30}}#a`, false)
+	require.NoError(t, err)
+	hysteria := options.Outbounds[0].Options.(*T.Hysteria2OutboundOptions)
+	require.NotNil(t, hysteria.Obfs)
+	require.NotZero(t, hysteria.DownMbps)
+	require.NotZero(t, hysteria.IdleTimeout)
+	require.Nil(t, hysteria.FinalMask)
+	require.Equal(t, []string{"fm quicParams.congestion", "fm"}, []string{hysteria.FieldErrors[0].Field, hysteria.FieldErrors[1].Field})
 }
 
 // The reason reaches the user and the logs: it may name a kind that is not known, and no other value.

@@ -55,9 +55,7 @@ func Hysteria2Singbox(hysteria2Url string) (*T.Outbound, error) {
 		// TurnRelay: turnRelay,
 	}
 	opts.HopInterval, opts.HopIntervalMax = parseHopInterval(decoded["hopinterval"])
-	if err := applyHysteria2FinalMask(hysteria2Url, opts); err != nil {
-		return nil, err
-	}
+	applyHysteria2FinalMask(hysteria2Url, opts)
 
 	return &T.Outbound{Type: "hysteria2", Tag: u.Name, Options: opts}, nil
 }
