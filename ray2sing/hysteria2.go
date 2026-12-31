@@ -14,8 +14,12 @@ func Hysteria2Singbox(hysteria2Url string) (*T.Outbound, error) {
 	decoded := u.Params
 	var ObfsOpts *T.Hysteria2Obfs
 	ObfsOpts = nil
+	obfs := strings.ToLower(decoded["obfs"])
+	if obfs == "" && decoded["webrtc"] == "1" { // a link of Aetheria
+		obfs = "webrtc"
+	}
 	// "obfs=none" (and "plain") means no obfuscation; sing-box rejects them as an obfs type
-	if obfs := strings.ToLower(decoded["obfs"]); obfs != "" && obfs != "none" && obfs != "plain" {
+	if obfs != "" && obfs != "none" && obfs != "plain" {
 		ObfsOpts = &T.Hysteria2Obfs{
 			Type:     obfs,
 			Password: decoded["obfspassword"],

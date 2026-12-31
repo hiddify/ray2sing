@@ -14,6 +14,7 @@ import (
 // with type=xdrive (Xray has no share link form for XDRIVE). address and port are Xray's
 // streamSettings address and port: the fronting address of the storage requests.
 type xdriveLinkSettings struct {
+	Endpoint          string          `json:"endpoint"`
 	RemoteFolder      string          `json:"remoteFolder"`
 	Service           string          `json:"service"`
 	Secrets           []string        `json:"secrets"`
@@ -27,11 +28,23 @@ type xdriveLinkSettings struct {
 	HoleTimeoutMs     uint32          `json:"holeTimeoutMs"`
 	Template          json.RawMessage `json:"template"`
 	S3                *struct {
+		Region string `json:"region"`
+		Prefix string `json:"prefix"`
+		// of the versions before 26.12.31
 		Endpoint  string `json:"endpoint"`
-		Region    string `json:"region"`
 		Bucket    string `json:"bucket"`
 		PathStyle *bool  `json:"pathStyle"`
 	} `json:"s3"`
+	DB *struct {
+		Prefix          string `json:"prefix"`
+		AutoCreateTable *bool  `json:"autoCreateTable"`
+		DeleteBatchSize uint32 `json:"deleteBatchSize"`
+		PrefetchCount   uint32 `json:"prefetchCount"`
+		PrefetchBytes   uint32 `json:"prefetchBytes"`
+		DisablePrefetch bool   `json:"disablePrefetch"`
+		MaxOpenConns    uint32 `json:"maxOpenConns"`
+		MaxIdleConns    uint32 `json:"maxIdleConns"`
+	} `json:"db"`
 	Xmux *struct {
 		MaxConcurrency   Xbadoption.Range `json:"maxConcurrency"`
 		MaxConnections   Xbadoption.Range `json:"maxConnections"`
@@ -53,11 +66,12 @@ func getXDriveTransport(decoded map[string]string) (*option.V2RayTransportOption
 	if err := json.Unmarshal([]byte(content), &settings); err != nil {
 		return nil, E.Cause(err, "xdrive: parse the xdrive parameter")
 	}
-	if settings.Service == "local" { // keeps its data in remoteFolder, on this device's own disk: no way to a server
+	if settings.Service == "local" { // keeps its data in a folder, on this device's own disk: no way to a server
 		return nil, E.New("xdrive: the service local is refused, a link writes no files on this device")
 	}
 	options := option.V2RayXDriveOptions{
 		Service:           settings.Service,
+		Endpoint:          settings.Endpoint,
 		RemoteFolder:      settings.RemoteFolder,
 		Secrets:           settings.Secrets,
 		SegmentBytes:      settings.SegmentBytes,
@@ -76,8 +90,21 @@ func getXDriveTransport(decoded map[string]string) (*option.V2RayTransportOption
 		options.S3 = &option.V2RayXDriveS3Options{
 			Endpoint:  settings.S3.Endpoint,
 			Region:    settings.S3.Region,
+			Prefix:    settings.S3.Prefix,
 			Bucket:    settings.S3.Bucket,
 			PathStyle: settings.S3.PathStyle,
+		}
+	}
+	if db := settings.DB; db != nil {
+		options.DB = &option.V2RayXDriveDBOptions{
+			Prefix:          db.Prefix,
+			AutoCreateTable: db.AutoCreateTable,
+			DeleteBatchSize: db.DeleteBatchSize,
+			PrefetchCount:   db.PrefetchCount,
+			PrefetchBytes:   db.PrefetchBytes,
+			DisablePrefetch: db.DisablePrefetch,
+			MaxOpenConns:    db.MaxOpenConns,
+			MaxIdleConns:    db.MaxIdleConns,
 		}
 	}
 	if settings.Xmux != nil {

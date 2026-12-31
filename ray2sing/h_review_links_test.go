@@ -257,4 +257,10 @@ func TestH_XDriveLinkWritesNoFiles(t *testing.T) {
 	out, err := VlessSingbox(link(`{"service":"s3","remoteFolder":"folder","s3":{"bucket":"b"}}`))
 	require.NoError(t, err)
 	require.Equal(t, "folder", out.Options.(*T.VLESSOutboundOptions).Transport.XDriveOptions.RemoteFolder)
+
+	out, err = VlessSingbox(link(`{"service":"db","endpoint":"mysql://db.example.org/base/objects","secrets":["user","password"],"db":{"maxOpenConns":2}}`))
+	require.NoError(t, err)
+	xdrive := out.Options.(*T.VLESSOutboundOptions).Transport.XDriveOptions
+	require.Equal(t, "mysql://db.example.org/base/objects", xdrive.Endpoint)
+	require.EqualValues(t, 2, xdrive.DB.MaxOpenConns)
 }
