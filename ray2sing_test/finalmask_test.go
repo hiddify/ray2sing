@@ -104,6 +104,43 @@ func TestFinalMaskInvalidIsTold(t *testing.T) {
 
 // patterniha's merge mask, and dialMode=oob.<bytes> as an oob mask after it, next to the socket.
 // The merge mask used to fail the whole link ("unknown mask type"), so the link was dropped.
+// A mask that only the client needs and that can not be used is left out alone, and told: with the others gone too,
+// the proxy sent the server name that a ghost next to a bad tcp-reset hides.
+func TestFinalMaskBadClientMaskLeavesTheOthers(t *testing.T) {
+	const (
+		ghost    = `{"type":"ghost","settings":{"sni":"a.com"}}`
+		fragment = `{"type":"fragment","settings":{"packets":"tlshello","length":"5-10","delay":"1"}}`
+	)
+	for masks, want := range map[string]string{
+		`{"type":"tcp-reset","settings":{"method":"other"}},` + ghost:      "ghost",
+		fragment + `,{"type":"Ghost","settings":{"sni":"a b"}}`:            "fragment",
+		fragment + `,{"type":"decoy222","settings":{"mode":"x"}},` + ghost: "fragment ghost",
+		`{"type":"ghost"}`: "",
+		`{"type":"header-custom","settings":{"clients":7}},` + ghost: "",
+		`{"type":"no-such-mask"},` + ghost:                           "",
+		`{"type":"tcp-reset"},{"type":"tcp-reset"},` + ghost:         "",
+	} {
+		link := "vless://dffb7646-1656-427a-8187-9c056a6a5fd5@1.2.3.4:443?security=tls&sni=example.com&fm=" + url.QueryEscape(`{"tcp":[`+masks+`]}`) + "#x"
+		options, err := ray2sing.Ray2SingboxOptions(context.Background(), link, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dialer := options.Outbounds[0].Options.(option.DialerOptionsWrapper).TakeDialerOptions()
+		var types []string
+		if dialer.FinalMask != nil {
+			for _, mask := range dialer.FinalMask.TCP {
+				types = append(types, mask.Type)
+			}
+		}
+		if got := strings.Join(types, " "); got != want {
+			t.Errorf("%s: masks %q, want %q", masks, got, want)
+		}
+		if len(dialer.FieldErrors) != 1 {
+			t.Errorf("%s: errors %v", masks, dialer.FieldErrors)
+		}
+	}
+}
+
 func TestFinalMaskMergeAndDialModeOOB(t *testing.T) {
 	fm := url.QueryEscape(`{"tcp": [{"type": "merge", "settings": {"times": 100, "delayMs": 30, "maxBytes": 16384}}]}`)
 	link := "vless://dffb7646-1656-427a-8187-9c056a6a5fd5@[2a06:98c1:3101::6812:202f]:443?encryption=none&security=tls&type=ws&host=example.com&path=%2Fws&sni=example.com&fp=hellochrome_120&fm=" + fm + "&dialMode=oob.0&packetEncoding=xudp#oob"

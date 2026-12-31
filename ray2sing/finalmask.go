@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -44,6 +45,12 @@ func finalMaskParam(config string) (string, error) {
 	return "", nil
 }
 
+// clientMasks are the tcp masks the server does not know of: without one of them the others still work.
+var clientMasks = []string{"decoy222", "ghost", "tcp-reset"}
+
+// parseFinalMask reads the fm= of a link. A mask of clientMasks that can not be used, such as a strict
+// tcp-reset outside Linux and Android, is left out alone: the result is then the other masks and the error.
+// Without the others the proxy would connect with the server name that a ghost next to it hides.
 func parseFinalMask(config string) (*T.FinalMaskOptions, error) {
 	content, err := finalMaskParam(config)
 	if err != nil {
@@ -57,13 +64,23 @@ func parseFinalMask(config string) (*T.FinalMaskOptions, error) {
 		return nil, err
 	}
 	renameMkcpMasks(options.UDP)
-	if _, err := finalmask.Build(&options); err != nil {
-		return nil, err
+	_, maskErr := finalmask.Build(&options)
+	if maskErr != nil {
+		options.TCP = slices.DeleteFunc(options.TCP, func(mask T.FinalMaskItem) bool {
+			if !slices.Contains(clientMasks, strings.ToLower(mask.Type)) {
+				return false
+			}
+			_, err := finalmask.Build(&T.FinalMaskOptions{TCP: []T.FinalMaskItem{mask}})
+			return err != nil
+		})
+		if _, err := finalmask.Build(&options); err != nil {
+			return nil, maskErr
+		}
 	}
 	if options.IsEmpty() {
-		return nil, nil
+		return nil, maskErr
 	}
-	return &options, nil
+	return &options, maskErr
 }
 
 var dialModeQueryPattern = regexp.MustCompile(`[?&]dialMode=([^&#]*)`)
@@ -112,12 +129,12 @@ func dialModeMask(config string) (*T.FinalMaskItem, error) {
 // as the last tcp mask: in Xray the dial mode works on the socket, under every finalmask mask.
 //
 // One of them that can not be read (cut short, a text in its place, a mask that is not known) does not take
-// the server with it: it is left out, as v2rayNG does with an fm that is no JSON, and told in FieldErrors.
+// the server with it: it is left out, as v2rayNG does with an fm that is no JSON, and told in FieldErrors. Of an
+// fm with a mask that only the client needs, only that mask is left out (parseFinalMask).
 func applyFinalMask(config string, outend *OutEnd) error {
 	var fieldErrors []T.FieldError
 	linkMask, err := parseFinalMask(config)
 	if err != nil {
-		linkMask = nil
 		fieldErrors = append(fieldErrors, fieldError("fm", err, config))
 	}
 	dialMode, err := dialModeMask(config)
