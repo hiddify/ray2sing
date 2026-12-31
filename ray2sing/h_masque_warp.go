@@ -39,7 +39,22 @@ func MasqueLinkSingbox(link string) (*T.Outbound, *T.Endpoint, error) {
 	if options.Device == nil || options.Device.PrivateKey == "" {
 		return nil, nil, E.New("masque link to a server that is not WARP has no device key")
 	}
+	useOwnServer(options)
 	return out, nil, nil
+}
+
+// useOwnServer makes a masque outbound to a server that is not Cloudflare's use that server alone. The defaults of a
+// masque outbound are Cloudflare's: HTTP/2 went to Cloudflare's address when the link had no other endpoint for it, and
+// the scanner looked for Cloudflare's addresses, with the name of the link's server.
+func useOwnServer(options *T.MASQUEOutboundOptions) {
+	device := options.Device
+	if device.EndpointH2V4 == "" && device.EndpointH2V6 == "" {
+		device.EndpointH2V4, device.EndpointH2V6 = device.EndpointV4, device.EndpointV6
+	}
+	if device.EndpointV4 == "" && device.EndpointV6 != "" {
+		options.UseIPv6 = true // else it looks for an IPv4 address
+	}
+	options.Scanner = nil
 }
 
 func isWARPMasque(options *T.MASQUEOutboundOptions) bool {
