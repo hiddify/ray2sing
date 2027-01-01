@@ -46,7 +46,7 @@ func finalMaskParam(config string) (string, error) {
 }
 
 // clientMasks are the tcp masks the server does not know of: without one of them the others still work.
-var clientMasks = []string{"decoy222", "ghost", "tcp-reset"}
+var clientMasks = []string{"decoy222", "fakehost2", "ghost", "tcp-reset"}
 
 // parseFinalMask reads the fm= of a link. A mask of clientMasks that can not be used, such as a strict
 // tcp-reset outside Linux and Android, is left out alone: the result is then the other masks and the error.
