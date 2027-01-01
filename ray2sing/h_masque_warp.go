@@ -28,6 +28,10 @@ func MasqueLinkSingbox(link string) (*T.Outbound, *T.Endpoint, error) {
 	if _, err := innerLinks(link); err != nil {
 		return nil, nil, err
 	}
+	if u, err := ParseUrl(link, 443); err == nil && u.Params["protocol"] == "connect-ip" {
+		endpoint, err := masqueClientSingbox(u)
+		return nil, endpoint, err
+	}
 	out, err := MasqueSingbox(link)
 	if err != nil {
 		return nil, nil, err
