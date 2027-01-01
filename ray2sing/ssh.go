@@ -86,3 +86,35 @@ func SSHSingbox(sshURL string) (*T.Outbound, error) {
 	}
 	return &result, nil
 }
+
+// writeSshLink is the other half of SSHSingbox. Only keys in the config have a place in a link, not those in files.
+func writeSshLink(out *T.Outbound) (*shareLink, error) {
+	options, err := optionsOf[T.SSHOutboundOptions](out.Options)
+	if err != nil {
+		return nil, err
+	}
+	link := newShareLink("ssh", out.Tag, options.ServerOptions)
+	link.setLogin(options.User, options.Password)
+	link.setList("pk", sshPrivateKeys(options.PrivateKey))
+	link.setList("hk", options.HostKey)
+	link.setFinalMask(options.FinalMask, nil)
+	return link, nil
+}
+
+// sshPrivateKeys are the PEM keys in lines, which has a key an item, or a line of one.
+func sshPrivateKeys(lines []string) []string {
+	var keys []string
+	for _, part := range strings.SplitAfter(strings.Join(lines, "\n"), "PRIVATE KEY-----") {
+		if strings.Contains(part, "-----BEGIN ") || len(keys) == 0 {
+			if strings.TrimSpace(part) != "" {
+				keys = append(keys, part)
+			}
+		} else {
+			keys[len(keys)-1] += part
+		}
+	}
+	for i := range keys {
+		keys[i] = strings.TrimSpace(keys[i])
+	}
+	return keys
+}

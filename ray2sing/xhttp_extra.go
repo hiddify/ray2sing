@@ -186,3 +186,148 @@ func readXHTTPExtra(extra string) (x XHTTPExtra, err error) {
 	}
 	return x, err
 }
+
+// mergeXHTTPSettings puts the xhttpSettings of a download leg, where Xray has all of its settings, over those
+// that are next to them.
+func (d *DownloadSettings) mergeXHTTPSettings() {
+	if d.XHTTPSettings == nil {
+		return
+	}
+	content, err := json.Marshal(compactJSON(jsonMap(d.XHTTPSettings)))
+	if err == nil {
+		_ = json.Unmarshal(content, &d.V2RayXHTTPBaseOptions)
+	}
+}
+
+// jsonMap is value as decoded JSON.
+func jsonMap(value any) map[string]any {
+	var decoded map[string]any
+	if content, err := json.Marshal(value); err == nil {
+		_ = json.Unmarshal(content, &decoded)
+	}
+	return decoded
+}
+
+// compactJSON leaves the empty values out of decoded JSON: null, "" and objects with nothing in them.
+func compactJSON(object map[string]any) map[string]any {
+	for key, value := range object {
+		if nested, isObject := value.(map[string]any); isObject {
+			value = compactJSON(nested)
+			if len(nested) == 0 {
+				value = nil
+			}
+		}
+		if value == nil || value == "" {
+			delete(object, key)
+		}
+	}
+	return object
+}
+
+// The other half: an XHTTP transport as the extra of a link.
+
+// snakeAcronyms are the words that Xray writes in capitals.
+var snakeAcronyms = map[string]string{"id": "ID", "http": "HTTP", "grpc": "GRPC", "sse": "SSE"}
+
+// snakeToCamel is the other half of camelToSnake.
+func snakeToCamel(key string) string {
+	words := strings.Split(key, "_")
+	for i, word := range words {
+		if i == 0 || word == "" {
+			continue
+		}
+		if acronym, ok := snakeAcronyms[word]; ok {
+			words[i] = acronym
+		} else {
+			words[i] = strings.ToUpper(word[:1]) + word[1:]
+		}
+	}
+	return strings.Join(words, "")
+}
+
+// xhttpExtraValue is the extra of a link for options, with the names of Xray, "" when all of them are at
+// their defaults. The host, the path and the mode have parameters of their own.
+func xhttpExtraValue(options option.V2RayXHTTPOptions) string {
+	extra := xrayXHTTPSettings(options.V2RayXHTTPBaseOptions, options.Mode)
+	delete(extra, "host")
+	delete(extra, "path")
+	if options.Download != nil {
+		extra["downloadSettings"] = xrayDownloadSettings(options.Download, options.Mode)
+	}
+	if len(extra) == 0 {
+		return ""
+	}
+	return jsonLine(extra)
+}
+
+// xrayXHTTPSettings are options with the names of Xray, without those at their defaults.
+func xrayXHTTPSettings(options option.V2RayXHTTPBaseOptions, mode string) map[string]any {
+	read := func(base option.V2RayXHTTPBaseOptions) map[string]any {
+		// reading them gives the defaults
+		whole := option.V2RayXHTTPOptions{Mode: mode, V2RayXHTTPBaseOptions: base}
+		if content, err := json.Marshal(whole); err == nil {
+			var filled option.V2RayXHTTPOptions
+			if json.Unmarshal(content, &filled) == nil {
+				base = filled.V2RayXHTTPBaseOptions
+			}
+		}
+		return compactJSON(jsonMap(&base))
+	}
+	values, defaults := read(options), read(option.V2RayXHTTPBaseOptions{})
+	settings := map[string]any{}
+	for key, value := range values {
+		if defaultValue, ok := defaults[key]; ok && jsonLine(value) == jsonLine(defaultValue) {
+			continue
+		}
+		switch key {
+		case "domain_strategy": // not used by the core
+		case "headers":
+			settings[key] = value
+		case "session_placement": // Xray's names since 2026
+			settings["sessionIDPlacement"] = value
+		case "session_key":
+			settings["sessionIDKey"] = value
+		case "h2_params":
+			if params, ok := value.(map[string]any); ok {
+				for _, name := range []string{"send_ping_timeout", "ping_timeout", "write_byte_timeout"} {
+					text, _ := params[name].(string)
+					if duration, err := time.ParseDuration(text); err == nil {
+						params[name] = duration.Nanoseconds() // see h2Durations
+					}
+				}
+			}
+			settings["h2Params"] = camelKeys(value)
+		default:
+			settings[snakeToCamel(key)] = camelKeys(value)
+		}
+	}
+	return settings
+}
+
+func camelKeys(value any) any {
+	object, isObject := value.(map[string]any)
+	if !isObject {
+		return value
+	}
+	out := make(map[string]any, len(object))
+	for key, item := range object {
+		out[snakeToCamel(key)] = camelKeys(item)
+	}
+	return out
+}
+
+// xrayDownloadSettings is a download leg as the downloadSettings of Xray.
+func xrayDownloadSettings(download *option.V2RayXHTTPDownloadOptions, mode string) map[string]any {
+	settings := map[string]any{"network": "xhttp"}
+	if download.Server != "" {
+		settings["address"] = download.Server
+	}
+	if download.ServerPort != 0 {
+		settings["port"] = download.ServerPort
+	}
+	setXrayTLS(settings, download.TLS)
+	if xhttp := xrayXHTTPSettings(download.V2RayXHTTPBaseOptions, mode); len(xhttp) > 0 {
+		settings["xhttpSettings"] = xhttp
+	}
+	return settings
+}

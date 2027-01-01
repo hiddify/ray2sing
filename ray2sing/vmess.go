@@ -1,6 +1,7 @@
 package ray2sing
 
 import (
+	"encoding/base64"
 	"fmt"
 	"net/url"
 	"strconv"
@@ -155,4 +156,51 @@ func vmessSecurity(scy string) string {
 	default:
 		return "auto"
 	}
+}
+
+// vmessFields are the names of parameters in the JSON of a vmess link where they are not those of other links.
+// The rest are written as normalizeStr makes them, which is how they are looked up.
+var vmessFields = map[string]string{"type": "net", "headerType": "type", "security": "tls", "serviceName": "path", "seed": "path",
+	"packetEncoding": "packetEncoding", "allowInsecure": "allowInsecure"}
+
+// writeVmessLink is the other half of VmessSingbox: the JSON of v2rayN in base64.
+func writeVmessLink(out *T.Outbound) (*shareLink, error) {
+	options, err := optionsOf[T.VMessOutboundOptions](out.Options)
+	if err != nil {
+		return nil, err
+	}
+	link := &shareLink{scheme: "vmess"}
+	if err := link.setStream(options.DialerOptions, options.Transport, options.TLS, options.Multiplex, options.Server); err != nil {
+		return nil, err
+	}
+	switch options.PacketEncoding {
+	case "":
+		link.set("packetEncoding", "none")
+	case "packetaddr":
+		link.set("packetEncoding", "packet")
+	}
+	security := options.Security
+	if security == "" {
+		security = "auto"
+	}
+	fields := map[string]string{
+		"v": "2", "ps": out.Tag, "add": options.Server, "port": strconv.Itoa(int(options.ServerPort)), "id": options.UUID,
+		"aid": strconv.Itoa(options.AlterId), "scy": security, "net": "", "type": "none", "host": "", "path": "", "tls": "", "sni": "",
+	}
+	for _, param := range link.params {
+		if param.key == "mode" && link.get("type") == "grpc" {
+			fields["type"] = param.value
+			continue
+		}
+		key, ok := vmessFields[param.key]
+		if !ok {
+			key = normalizeStr(param.key)
+		}
+		fields[key] = param.value
+	}
+	content, err := json.Marshal(fields)
+	if err != nil {
+		return nil, err
+	}
+	return &shareLink{scheme: "vmess", body: base64.StdEncoding.EncodeToString(content)}, nil
 }

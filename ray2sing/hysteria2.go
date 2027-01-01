@@ -63,3 +63,28 @@ func Hysteria2Singbox(hysteria2Url string) (*T.Outbound, error) {
 
 	return &T.Outbound{Type: "hysteria2", Tag: u.Name, Options: opts}, nil
 }
+
+// writeHysteria2Link is the other half of Hysteria2Singbox.
+func writeHysteria2Link(out *T.Outbound) (*shareLink, error) {
+	options, err := optionsOf[T.Hysteria2OutboundOptions](out.Options)
+	if err != nil {
+		return nil, err
+	}
+	link := newShareLink("hysteria2", out.Tag, options.ServerOptions)
+	link.user = options.Password
+	if tls := options.TLS; tls != nil {
+		link.set("sni", tls.ServerName)
+		link.setInsecure(tls.Insecure)
+		link.setList("pinSHA256", hashTexts(tls.CertificateSHA256))
+		link.setECH(tls.ECH)
+	}
+	if options.Obfs != nil {
+		link.set("obfs", options.Obfs.Type)
+		link.set("obfs-password", options.Obfs.Password)
+	}
+	link.set("mport", portList(options.ServerPorts))
+	link.set("hopInterval", hopIntervalText(options.HopInterval, options.HopIntervalMax))
+	link.setPortOfRanges(options.ServerPorts)
+	link.setFinalMask(options.FinalMask, hysteria2QuicParams(options))
+	return link, nil
+}

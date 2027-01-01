@@ -49,3 +49,27 @@ func JuicitySingbox(juicityURL string) (*T.Outbound, error) {
 		},
 	}, nil
 }
+
+// writeJuicityLink is the other half of JuicitySingbox.
+func writeJuicityLink(out *T.Outbound) (*shareLink, error) {
+	options, err := optionsOf[T.JuicityOutboundOptions](out.Options)
+	if err != nil {
+		return nil, err
+	}
+	link := newShareLink("juicity", out.Tag, options.ServerOptions)
+	link.setLogin(options.UUID, options.Password)
+	link.set("congestion_control", options.CongestionControl)
+	insecure := options.PinnedCertchainSHA256 != ""
+	if tls := options.TLS; tls != nil {
+		insecure = insecure || tls.Insecure
+		link.set("sni", tls.ServerName)
+		link.setList("alpn", tls.ALPN)
+		link.setBool("nosni", tls.DisableSNI)
+		link.set("ech", echLinkValue(tls.ECH))
+	}
+	link.setBool("allow_insecure", insecure)
+	link.set("pinned_certchain_sha256", options.PinnedCertchainSHA256)
+	link.setBool("underlay", options.Underlay)
+	link.setFinalMask(options.FinalMask, nil)
+	return link, nil
+}

@@ -1,6 +1,7 @@
 package ray2sing
 
 import (
+	"slices"
 	"strings"
 
 	C "github.com/sagernet/sing-box/constant"
@@ -63,4 +64,35 @@ func GetHttpHeaders(header string) badoption.HTTPHeader {
 		res[k] = append(res[k], v)
 	}
 	return res
+}
+
+// writeNaiveLink is the other half of NaiveSingbox.
+func writeNaiveLink(out *T.Outbound) (*shareLink, error) {
+	options, err := optionsOf[T.NaiveOutboundOptions](out.Options)
+	if err != nil {
+		return nil, err
+	}
+	scheme := "naive+https"
+	if options.QUIC {
+		scheme = "naive+quic"
+	}
+	link := newShareLink(scheme, out.Tag, options.ServerOptions)
+	link.setLogin(options.Username, options.Password)
+	link.setTLS(options.TLS, options.Server)
+	link.setInt("insecure-concurrency", options.InsecureConcurrency)
+	link.set("quic-congestion-control", options.QUICCongestionControl)
+	var headers []string
+	for name, values := range options.ExtraHeaders {
+		for _, value := range values {
+			headers = append(headers, name+":"+value)
+		}
+	}
+	slices.Sort(headers)
+	link.setList("extra-headers", headers)
+	if options.UDPOverTCP == nil || !options.UDPOverTCP.Enabled { // on in a link that does not tell
+		link.set("uot", "0")
+	}
+	link.setDialer(options.DialerOptions)
+	link.setFinalMask(options.FinalMask, nil)
+	return link, nil
 }

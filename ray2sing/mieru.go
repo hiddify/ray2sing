@@ -2,6 +2,7 @@ package ray2sing
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	C "github.com/sagernet/sing-box/constant"
@@ -54,4 +55,34 @@ func MieruSingbox(uri string) (*T.Outbound, error) {
 	}
 
 	return &result, nil
+}
+
+// writeMieruLink is the other half of MieruSingbox.
+func writeMieruLink(out *T.Outbound) (*shareLink, error) {
+	options, err := optionsOf[T.MieruOutboundOptions](out.Options)
+	if err != nil {
+		return nil, err
+	}
+	link := &shareLink{scheme: "mierus", name: out.Tag, host: options.Server}
+	link.setLogin(options.UserName, options.Password)
+	link.set("profile", "default") // mieru's own clients ask for it
+	bindings := options.PortBindings
+	if len(bindings) == 0 && options.ServerPort != 0 {
+		bindings = []T.MieruPortBinding{{Port: options.ServerPort, Protocol: "TCP"}}
+	}
+	for _, binding := range bindings {
+		port := binding.PortRange
+		if port == "" {
+			port = strconv.Itoa(int(binding.Port))
+		}
+		link.add("port", port)
+	}
+	for _, binding := range bindings {
+		link.add("protocol", binding.Protocol)
+	}
+	link.set("multiplexing", options.Multiplexing)
+	link.set("handshake-mode", options.HandshakeMode)
+	link.setDialer(options.DialerOptions)
+	link.setFinalMask(options.FinalMask, nil)
+	return link, nil
 }

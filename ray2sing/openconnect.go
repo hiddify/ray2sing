@@ -89,3 +89,35 @@ func OpenConnectSingbox(link string) (*T.Endpoint, error) {
 	}
 	return &T.Endpoint{Type: C.TypeOpenConnect, Tag: tag, Options: options}, nil
 }
+
+// writeOpenConnectLink is the other half of OpenConnectSingbox.
+func writeOpenConnectLink(out *T.Endpoint) (*shareLink, error) {
+	options, err := optionsOf[T.OpenConnectEndpointOptions](out.Options)
+	if err != nil {
+		return nil, err
+	}
+	server := options.Server
+	if !strings.Contains(server, "://") {
+		server = "https://" + server
+	}
+	address, err := url.Parse(server)
+	if err != nil || address.Hostname() == "" {
+		return nil, errors.New("its server is not an address")
+	}
+	link := &shareLink{scheme: "openconnect", name: out.Tag, host: address.Hostname(), port: toUInt16(address.Port(), 443)}
+	if strings.Trim(address.Path, "/") != "" {
+		link.path = address.EscapedPath()
+	}
+	link.setLogin(options.Username, options.Password)
+	link.set("flavor", options.Flavor)
+	link.set("group", options.AuthGroup)
+	link.set("sni", options.TLS.ServerName)
+	link.setBool("insecure", options.TLS.Insecure)
+	link.setList("pin", options.TLS.PeerFingerprint)
+	link.setBool("no_udp", options.NoUDP)
+	link.set("secret", options.CamouflageSecret)
+	link.setInt("bmtu", int(options.BaseMTU))
+	link.setDialer(options.DialerOptions)
+	link.setFinalMask(options.FinalMask, nil)
+	return link, nil
+}

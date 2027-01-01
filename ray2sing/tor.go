@@ -14,3 +14,14 @@ func TorSingbox(url string) (*T.Outbound, error) {
 	}
 	return &T.Outbound{Type: C.TypeTor, Tag: u.Name, Options: &T.TorOutboundOptions{}}, nil
 }
+
+// writeTorLink is the other half of TorSingbox.
+func writeTorLink(out *T.Outbound) (*shareLink, error) {
+	options, err := optionsOf[T.TorOutboundOptions](out.Options)
+	if err != nil {
+		return nil, err
+	}
+	link := &shareLink{scheme: "tor", name: out.Tag}
+	link.setFinalMask(options.FinalMask, nil)
+	return link, nil
+}

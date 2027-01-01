@@ -47,3 +47,34 @@ func HysteriaSingbox(hysteriaURL string) (*T.Outbound, error) {
 	}
 	return singOut, nil
 }
+
+// writeHysteriaLink is the other half of HysteriaSingbox.
+func writeHysteriaLink(out *T.Outbound) (*shareLink, error) {
+	options, err := optionsOf[T.HysteriaOutboundOptions](out.Options)
+	if err != nil {
+		return nil, err
+	}
+	link := newShareLink("hysteria", out.Tag, options.ServerOptions)
+	link.set("protocol", "udp")
+	auth := options.AuthString
+	if auth == "" {
+		auth = string(options.Auth)
+	}
+	link.set("auth", auth)
+	if tls := options.TLS; tls != nil {
+		link.set("peer", tls.ServerName)
+		link.setInsecure(tls.Insecure)
+		link.setList("alpn", tls.ALPN)
+	}
+	link.setInt("upmbps", options.UpMbps)
+	link.setInt("downmbps", options.DownMbps)
+	if options.Obfs != "" {
+		link.set("obfs", "xplus")
+		link.set("obfsParam", options.Obfs)
+	}
+	link.set("mport", portList(options.ServerPorts))
+	link.set("hopInterval", hopIntervalText(options.HopInterval, 0))
+	link.setPortOfRanges(options.ServerPorts)
+	link.setFinalMask(options.FinalMask, nil)
+	return link, nil
+}

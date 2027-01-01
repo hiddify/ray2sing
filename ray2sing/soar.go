@@ -275,3 +275,51 @@ func whiteDNSSoarSettings(params map[string]string, settings map[string]json.Raw
 	set("sessionidle", "sessionIdleSeconds", unit(time.Second))
 	set("connecttimeout", "dialTimeoutSeconds", unit(time.Second))
 }
+
+// writeSoarLink is the other half of SoarSingbox, in its URL form.
+func writeSoarLink(out *T.Outbound) (*shareLink, error) {
+	options, err := optionsOf[T.SoarOptions](out.Options)
+	if err != nil {
+		return nil, err
+	}
+	link := &shareLink{scheme: "soar", name: out.Tag, host: options.Domain}
+	link.set("pk", options.PublicKey)
+	link.setList("resolvers", options.Resolvers)
+	link.setSmartPool(options.SmartPool)
+	link.set("pretest_domain", options.PreTestDomain)
+	link.set("pretest_record_type", options.PreTestRecordType)
+	link.set("tcp", options.TCP)
+	link.setInt("safe_qname", options.SafeQName)
+	link.setInt("max_qname", options.MaxQName)
+	link.setInt("max_answer", options.MaxAnswer)
+	link.setDuration("hold", options.Hold)
+	link.setInt("max_inflight", options.MaxInflight)
+	link.setInt("max_path_window", options.MaxPathWindow)
+	link.setInt("max_streams", options.MaxStreams)
+	link.setInt("stream_window", options.StreamWindow)
+	link.setInt("send_buffer", options.SendBuffer)
+	link.setDuration("session_idle", options.SessionIdle)
+	link.setDuration("connect_timeout", options.ConnectTimeout)
+	link.setDialer(options.DialerOptions)
+	link.setFinalMask(options.FinalMask, nil)
+	return link, nil
+}
+
+// setSmartPool is the other half of smartPoolOption and withDiscovery.
+func (l *shareLink) setSmartPool(pool *T.SmartPoolOptions) {
+	if pool == nil {
+		return
+	}
+	if pool.Enabled && pool.LoadBalance != "" {
+		l.set("smart_pool", pool.LoadBalance)
+	} else {
+		l.set("smart_pool", boolParam(pool.Enabled))
+	}
+	if discovery := pool.Discovery; discovery != nil {
+		l.set("country", discovery.Country)
+		l.setInt("sample_ranges", discovery.SampleRanges)
+		l.setInt("discovery_want", discovery.Want)
+		l.setInt("discovery_concurrency", discovery.Concurrency)
+		l.setDuration("discovery_pace", discovery.Pace)
+	}
+}

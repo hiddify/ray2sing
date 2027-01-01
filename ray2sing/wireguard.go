@@ -158,3 +158,24 @@ func defaultWireguardNoiseOptions() hiddify.NoiseOptions {
 
 // 	return out, nil
 // }
+
+func rangeText(r hiddify.Range) string {
+	switch {
+	case r.From == 0 && r.To == 0:
+		return ""
+	case r.From == r.To:
+		return strconv.Itoa(int(r.To))
+	}
+	return strconv.Itoa(int(r.From)) + "-" + strconv.Itoa(int(r.To))
+}
+
+// setWireGuardNoise is the other half of getWireGuardNoise.
+func (l *shareLink) setWireGuardNoise(noise hiddify.FakePacketOptions) {
+	if !noise.Enabled {
+		return
+	}
+	l.set("ifp", rangeText(noise.Count))
+	l.set("ifps", rangeText(noise.Size))
+	l.set("ifpd", rangeText(noise.Delay))
+	l.set("ifpm", noise.Mode)
+}

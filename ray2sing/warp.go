@@ -3,6 +3,7 @@ package ray2sing
 import (
 	"encoding/hex"
 	"encoding/json"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -375,4 +376,189 @@ func warpNAT64(value string) *T.WARPNAT64Options {
 		}
 	}
 	return options
+}
+
+// writeWarpLink is the other half of WarpSingbox. An endpoint with the key of a MASQUE device is a masque:// link, see
+// masqueAsWARP.
+func writeWarpLink(out *T.Endpoint) (*shareLink, error) {
+	options, err := optionsOf[T.WARPEndpointOptions](out.Options)
+	if err != nil {
+		return nil, err
+	}
+	if options.MASQUE != nil && options.MASQUE.Device != nil && options.Mode == "masque" {
+		return masqueDeviceLink(out.Tag, options), nil
+	}
+	link := newShareLink("warp", out.Tag, options.ServerOptions)
+	if link.host == "" {
+		link.host = "auto"
+	}
+	link.user = options.UniqueIdentifier
+	mode := options.Mode
+	if mode == "" { // as the core
+		switch {
+		case options.MASQUE.IsEnabled():
+			mode = "masque"
+		case options.AWG.IsAvailble():
+			mode = "awg"
+		default:
+			mode = "wg"
+		}
+	}
+	link.set("mode", mode)
+	awg := options.AWG
+	if preset, ok := warpPresetOf(options); ok {
+		link.set("ifpm", preset.Name)
+		usual := preset.WireGuard().FakePacket
+		if options.Noise.FakePacket.Count != usual.Count {
+			link.set("ifp", rangeText(options.Noise.FakePacket.Count))
+		}
+		if options.Noise.FakePacket.Size != usual.Size {
+			link.set("ifps", rangeText(options.Noise.FakePacket.Size))
+		}
+		if options.Noise.FakePacket.Delay != usual.Delay {
+			link.set("ifpd", rangeText(options.Noise.FakePacket.Delay))
+		}
+		if awg != nil && reflect.DeepEqual(awg, preset.AWG(nil)) {
+			awg = nil // comes with the preset
+		}
+	} else {
+		noise := options.Noise.FakePacket
+		link.setWireGuardNoise(noise)
+		if noise.Enabled {
+			link.set("ifpsni", noise.SNI)
+			link.setList("ifpp", noise.Packets)
+			link.set("ifph", hex.EncodeToString(noise.Header))
+			link.setBool("ifpnomodify", noise.NoModify)
+		}
+	}
+	if awg != nil {
+		link.setAWG(*awg)
+		link.set("ip", awg.IP)
+		link.set("id", awg.ID)
+		link.set("ib", awg.IB)
+	}
+	if options.MASQUE != nil {
+		link.setWARPMasque(options.MASQUE)
+	}
+	link.setWARPScanner(options.Scanner)
+	if options.MTU != 1280 { // the links' default
+		mtu := options.MTU
+		if mtu == 0 {
+			mtu = defaultWireGuardMTU
+		}
+		link.setInt("mtu", int(mtu))
+	}
+	link.setInt("workers", options.Workers)
+	link.setDuration("udp_timeout", options.UDPTimeout)
+	link.set("license", options.Profile.License)
+	link.setBool("recreate", options.Profile.Recreate)
+	link.set("peer_outside_ranges", options.PeerOutsideRanges)
+	link.set("nat64", warpNAT64Text(options.NAT64))
+	link.setInt("keepalive", int(options.PersistentKeepaliveInterval))
+	link.setFinalMask(options.FinalMask, nil)
+	return link, nil
+}
+
+// warpPresetOf is the noise preset that the noise of options is, but for its count, size and delay.
+func warpPresetOf(options *T.WARPEndpointOptions) (warpscan.NoisePreset, bool) {
+	noise := options.Noise.FakePacket
+	for _, preset := range warpscan.NoisePresets {
+		usual := preset.WireGuard().FakePacket
+		usual.Count, usual.Size, usual.Delay = noise.Count, noise.Size, noise.Delay
+		if noise.Mode+strings.Join(noise.Packets, "") != "" && jsonLine(&usual) == jsonLine(&noise) {
+			return preset, true
+		}
+	}
+	return warpscan.NoisePreset{}, false
+}
+
+// setWARPMasque writes the MASQUE options of a warp:// link.
+func (l *shareLink) setWARPMasque(masque *T.WARPMASQUEOptions) {
+	l.add("vhttp", masque.VHTTP) // also when empty: a link without any of these has no MASQUE options
+	names := masque.ServerNames
+	if masque.ServerName != "" {
+		names = append([]string{masque.ServerName}, names...)
+	} else if masque.TLS.DisableSNI {
+		names = append([]string{"none"}, names...)
+	}
+	l.setList("masque_sni", names)
+	l.setList("masque_sni_labels", masque.ServerNameLabels)
+	l.set("opener", masque.Opener)
+	l.setDuration("opener_wait", masque.OpenerWait)
+	l.setDuration("opener_refresh", masque.OpenerRefresh)
+	if masque.RefusedRetries < 0 {
+		l.set("refused_retries", "0")
+	} else {
+		l.setInt("refused_retries", masque.RefusedRetries)
+	}
+	if masque.DataCheck != nil {
+		l.set("data_check", boolParam(masque.DataCheck.Enabled))
+	}
+	l.setBool("masque_insecure", masque.TLS.Insecure)
+	l.setBool("masque_ipv6", masque.UseIPv6)
+	l.setDuration("udp_keepalive_period", masque.UDPKeepalivePeriod)
+	l.setInt("udp_initial_packet_size", int(masque.UDPInitialPacketSize))
+	l.setDuration("reconnect_delay", masque.ReconnectDelay)
+	l.setMasqueTLS(masque.TLS)
+}
+
+// setMasqueTLS writes the TLS options that warp:// and masque:// links have in common.
+func (l *shareLink) setMasqueTLS(tls T.MASQUEOutboundTLSOptions) {
+	l.setBool("fragment", tls.Fragment)
+	l.setDuration("fragment_fallback_delay", tls.FragmentFallbackDelay)
+	l.setBool("record_fragment", tls.RecordFragment)
+	l.setList("cipher_suites", tls.CipherSuites)
+	var curves []string
+	if len(tls.CurvePreferences) > 0 {
+		_ = json.Unmarshal([]byte(jsonLine([]T.CurvePreference(tls.CurvePreferences))), &curves)
+	}
+	l.setList("curve_preferences", curves)
+	l.setBool("kernel_tx", tls.KernelTx)
+	l.setBool("kernel_rx", tls.KernelRx)
+	l.setECH(tls.ECH)
+}
+
+// setWARPScanner writes the scanner, which is on in a link that does not tell.
+func (l *shareLink) setWARPScanner(scanner *T.WARPScannerOptions) {
+	if scanner == nil {
+		scanner = &T.WARPScannerOptions{}
+	}
+	if !scanner.Enabled {
+		l.set("scanner", "0")
+	}
+	if !scanner.SearchNoise {
+		l.set("search_noise", "0")
+	}
+	l.setInt("scan_count", scanner.Count)
+	l.setInt("scan_concurrency", scanner.Concurrency)
+	l.setDuration("max_rtt", scanner.MaxRTT)
+	l.setDuration("scan_timeout", scanner.Timeout)
+	l.setEdgeSearch(scanner.EdgeSearchOptions)
+	l.set("scan_mode", string(scanner.Mode))
+	l.set("port_order", string(scanner.PortOrder))
+	l.setDuration("probe_interval", scanner.ProbeInterval)
+	l.setDuration("probe_jitter", scanner.ProbeJitter)
+	l.setInt("scan_enough", scanner.Enough)
+	var ports, excluded []string
+	for _, port := range scanner.Ports {
+		ports = append(ports, strconv.Itoa(int(port)))
+	}
+	for _, address := range scanner.ExcludeAddresses {
+		excluded = append(excluded, string(address))
+	}
+	l.setList("scan_ports", ports)
+	l.setList("scan_exclude", excluded)
+	l.setPrefixes("scan_cidrs", scanner.CIDRs)
+	l.setList("noise_presets", scanner.NoisePresets)
+}
+
+// warpNAT64Text is the other half of warpNAT64.
+func warpNAT64Text(options *T.WARPNAT64Options) string {
+	if options == nil {
+		return ""
+	}
+	if list := append(append([]string{}, options.Countries...), options.Prefixes...); len(list) > 0 {
+		return strings.Join(list, ",")
+	}
+	return options.Mode
 }

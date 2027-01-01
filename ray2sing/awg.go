@@ -467,3 +467,101 @@ func AWGSingbox(raw string) (*T.Endpoint, error) {
 	}
 	return amneziaWireGuardEndpoint(tag, wgopts, opts.Awg), nil
 }
+
+// writeWireGuardLink is the other half of AWGSingbox for a WireGuard endpoint.
+func writeWireGuardLink(out *T.Endpoint) (*shareLink, error) {
+	options, err := optionsOf[T.WireGuardEndpointOptions](out.Options)
+	if err != nil {
+		return nil, err
+	}
+	if len(options.Peers) != 1 {
+		return nil, fmt.Errorf("a link has one peer, this has %d", len(options.Peers))
+	}
+	peer := options.Peers[0]
+	link := &shareLink{scheme: "wireguard", name: out.Tag, user: options.PrivateKey, host: peer.Address, port: peer.Port}
+	link.set("publickey", peer.PublicKey)
+	link.set("presharedkey", peer.PreSharedKey)
+	link.setPeer(options.Address, peer.AllowedIPs, peer.PersistentKeepaliveInterval, peer.Reserved)
+	mtu := options.MTU
+	if mtu == 0 {
+		mtu = defaultWireGuardMTU // a link without one has another default
+	}
+	link.setInt("mtu", int(mtu))
+	link.setInt("workers", options.Workers)
+	link.setInt("wrotation", options.PortRotation)
+	if noise := options.Noise.FakePacket; len(noise.Packets) > 0 && len(peer.Reserved) > 0 {
+		link.setNoiseAsAWG(noise)
+	} else {
+		link.setWireGuardNoise(noise)
+	}
+	link.setFinalMask(options.FinalMask, nil)
+	if options.AWG != nil {
+		link.setAWG(*options.AWG)
+	}
+	return link, nil
+}
+
+// defaultWireGuardMTU is the MTU of a WireGuard or AmneziaWG endpoint that names none.
+const defaultWireGuardMTU = 1408
+
+// writeAwgLink is the other half of AWGSingbox for an AmneziaWG endpoint.
+func writeAwgLink(out *T.Endpoint) (*shareLink, error) {
+	options, err := optionsOf[T.AwgEndpointOptions](out.Options)
+	if err != nil {
+		return nil, err
+	}
+	if len(options.Peers) != 1 {
+		return nil, fmt.Errorf("a link has one peer, this has %d", len(options.Peers))
+	}
+	peer := options.Peers[0]
+	link := &shareLink{scheme: "awg", name: out.Tag, user: options.PrivateKey, host: peer.Address, port: peer.Port}
+	link.set("publickey", peer.PublicKey)
+	link.set("presharedkey", peer.PresharedKey)
+	link.setPeer(options.Address, peer.AllowedIPs, peer.PersistentKeepaliveInterval, peer.Reserved)
+	link.setInt("mtu", int(options.MTU))
+	link.setAWG(options.Awg)
+	link.setFinalMask(options.FinalMask, nil)
+	return link, nil
+}
+
+func (l *shareLink) setPeer(addresses, allowedIPs []netip.Prefix, keepalive uint16, reserved []uint8) {
+	l.setPrefixes("address", addresses)
+	if allowed := strings.Join(prefixTexts(allowedIPs), ","); allowed != "0.0.0.0/0,::/0" { // what a link without them has
+		l.set("allowedips", allowed)
+	}
+	l.setInt("keepalive", int(keepalive))
+	var bytes []string
+	for _, b := range reserved {
+		bytes = append(bytes, strconv.Itoa(int(b)))
+	}
+	l.setList("reserved", bytes)
+}
+
+// setAWG writes the AmneziaWG values.
+func (l *shareLink) setAWG(awg T.AwgOptions) {
+	l.setInt("jc", awg.Jc)
+	l.setInt("jmin", awg.Jmin)
+	l.setInt("jmax", awg.Jmax)
+	l.setInt("s1", awg.S1)
+	l.setInt("s2", awg.S2)
+	l.setInt("s3", awg.S3)
+	l.setInt("s4", awg.S4)
+	l.set("h1", awg.H1)
+	l.set("h2", awg.H2)
+	l.set("h3", awg.H3)
+	l.set("h4", awg.H4)
+	l.set("i1", awg.I1)
+	l.set("i2", awg.I2)
+	l.set("i3", awg.I3)
+	l.set("i4", awg.I4)
+	l.set("i5", awg.I5)
+	l.set("header_protection_key", awg.HeaderProtectionKey)
+	l.set("content_padding_addition", string(awg.ContentPaddingAddition))
+	l.set("rekey_after_time", string(awg.RekeyAfterTime))
+	l.set("rekey_timeout", string(awg.RekeyTimeout))
+	l.set("reject_after_time", string(awg.RejectAfterTime))
+	l.set("keepalive_timeout", string(awg.KeepaliveTimeout))
+	l.set("max_handshake_attempts", string(awg.MaxHandshakeAttempts))
+	l.setBool("random_trailers", awg.RandomTrailers)
+	l.setBool("disable_cookies", awg.DisableCookies)
+}

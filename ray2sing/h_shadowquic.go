@@ -43,3 +43,26 @@ func ShadowQUICSingbox(shadowquicURL string) (*T.Outbound, error) {
 		Options: options,
 	}, nil
 }
+
+// writeShadowQUICLink is the other half of ShadowQUICSingbox.
+func writeShadowQUICLink(out *T.Outbound) (*shareLink, error) {
+	options, err := optionsOf[T.ShadowQUICOutboundOptions](out.Options)
+	if err != nil {
+		return nil, err
+	}
+	link := newShareLink("sq", out.Tag, options.ServerOptions)
+	link.setLogin(options.Username, options.Password)
+	link.set("sni", options.ServerName)
+	link.setList("alpn", options.ALPN)
+	link.set("congestion_control", options.CongestionControl)
+	if options.UDPOverStream {
+		link.set("udp_mode", "stream")
+	} else {
+		link.set("udp_mode", "datagram")
+	}
+	if options.ZeroRTTHandshake {
+		link.set("zero_rtt", "true")
+	}
+	link.setFinalMask(options.FinalMask, nil)
+	return link, nil
+}

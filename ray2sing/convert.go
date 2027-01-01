@@ -14,76 +14,6 @@ import (
 	E "github.com/sagernet/sing/common/exceptions"
 )
 
-var configTypes = map[string]ParserFunc{
-	"vmess://":       VmessSingbox,
-	"vless://":       VlessSingbox,
-	"trojan://":      TrojanSingbox,
-	"svmess://":      VmessSingbox,
-	"svless://":      VlessSingbox,
-	"strojan://":     TrojanSingbox,
-	"ss://":          ShadowsocksSingbox,
-	"tuic://":        TuicSingbox,
-	"juicity://":     JuicitySingbox,
-	"gooserelay://":  GooseRelaySingbox,
-	"hysteria://":    HysteriaSingbox,
-	"hysteria2://":   Hysteria2Singbox,
-	"hy2://":         Hysteria2Singbox,
-	"ssh://":         SSHSingbox,
-	"naive://":       NaiveSingbox,
-	"naive+https://": NaiveSingbox,
-	"naive+quic://":  NaiveSingbox,
-	"anytls://":      AnyTLSSingbox,
-	"snell://":       SnellSingbox,
-
-	"ssconf://":      BeepassSingbox,
-	"direct://":      DirectSingbox,
-	"socks://":       SocksSingbox,
-	"socks4://":      SocksSingbox,
-	"socks4a://":     SocksSingbox,
-	"socks5://":      SocksSingbox,
-	"socks5h://":     SocksSingbox,
-	"phttp://":       HttpSingbox,
-	"phttps://":      HttpsSingbox,
-	"http://":        HttpSingbox,
-	"https://":       HttpsSingbox,
-	"xvmess://":      VmessXray,
-	"xvless://":      VlessXray,
-	"xtrojan://":     TrojanXray,
-	"xdirect://":     DirectXray,
-	"mieru://":       MieruSingbox,
-	"mierus://":      MieruSingbox,
-	"psiphon://":     PsiphonSingbox,
-	"dnstt://":       DnsttSingbox,
-	"masterdns://":   MasterdnsSingbox,
-	"soar://":        SoarSingbox,
-	"slipnet://":     SlipnetSingbox,
-	"slipnet-enc://": SlipnetSingbox,
-	"dnst://":        DnstSingbox,
-	"masque://":      MasqueSingbox,
-	"sq://":          ShadowQUICSingbox,
-	"shadowquic://":  ShadowQUICSingbox,
-	"aether://":      AetherSingbox,
-	"tor://":         TorSingbox,
-}
-var endpointParsers = map[string]EndpointParserFunc{
-	"wg://":          AWGSingbox,
-	"wireguard://":   AWGSingbox,
-	"warp://":        WarpSingbox,
-	"awg://":         AWGSingbox,
-	"[Interface]":    AWGSingboxTxt,
-	"ovpn://":        OpenVPNSingbox,
-	"sstp://":        SSTPSingbox,
-	"openconnect://": OpenConnectSingbox,
-	"zedsecure://":   ZedSecureSingbox,
-	"vpn://":         AmneziaVPNSingbox,
-}
-var xrayConfigTypes = map[string]ParserFunc{
-	"vmess://":  VmessXray,
-	"vless://":  VlessXray,
-	"trojan://": TrojanXray,
-	"direct://": DirectXray,
-}
-
 func decodeUrlBase64IfNeeded(config string) string {
 	splt := strings.SplitN(config, "://", 2)
 	if len(splt) < 2 {
@@ -116,14 +46,6 @@ func processConfig(ctx context.Context, config string, useXrayWhenPossible bool)
 	}()
 	// configDecoded := decodeUrlBase64IfNeeded(config)
 	outend = &OutEnd{}
-	if false && (useXrayWhenPossible || strings.Contains(config, "&core=xray")) {
-		for k, v := range xrayConfigTypes {
-			if strings.HasPrefix(config, k) {
-				outend.outbound, err = v(config)
-				break
-			}
-		}
-	}
 	if strings.HasPrefix(config, "masque://") { // a WARP one is a warp endpoint, see MasqueLinkSingbox
 		outend.outbound, outend.endpoint, err = MasqueLinkSingbox(config)
 	} else if strings.HasPrefix(config, "ssconf://") {

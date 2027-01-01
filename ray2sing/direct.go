@@ -20,3 +20,15 @@ func DirectSingbox(url string) (*T.Outbound, error) {
 	}
 	return out, nil
 }
+
+// writeDirectLink is the other half of DirectSingbox.
+func writeDirectLink(out *T.Outbound) (*shareLink, error) {
+	options, err := optionsOf[T.DirectOutboundOptions](out.Options)
+	if err != nil {
+		return nil, err
+	}
+	link := &shareLink{scheme: "direct", name: out.Tag}
+	link.setDialer(options.DialerOptions)
+	link.setFinalMask(options.FinalMask, nil)
+	return link, nil
+}

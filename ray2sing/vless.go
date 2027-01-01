@@ -45,3 +45,28 @@ func VlessSingbox(vlessURL string) (*T.Outbound, error) {
 		},
 	}, nil
 }
+
+// writeVlessLink is the other half of VlessSingbox.
+func writeVlessLink(out *T.Outbound) (*shareLink, error) {
+	options, err := optionsOf[T.VLESSOutboundOptions](out.Options)
+	if err != nil {
+		return nil, err
+	}
+	link := newShareLink("vless", out.Tag, options.ServerOptions)
+	link.user = options.UUID
+	encryption := options.Encryption
+	if encryption == "" {
+		encryption = "none"
+	}
+	link.set("encryption", encryption)
+	link.set("flow", options.Flow)
+	if options.PacketEncoding != nil {
+		switch *options.PacketEncoding {
+		case "": // the links' default is xudp, as the core's
+			link.set("packetEncoding", "none")
+		case "packetaddr":
+			link.set("packetEncoding", "packet")
+		}
+	}
+	return link, link.setStream(options.DialerOptions, options.Transport, options.TLS, options.Multiplex, options.Server)
+}

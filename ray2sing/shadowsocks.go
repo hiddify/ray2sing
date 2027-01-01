@@ -149,3 +149,28 @@ func parseLegacyShadowsocks(link string) (*UrlSchema, error) {
 	u.Port = uint16(port)
 	return u, nil
 }
+
+// writeShadowsocksLink is the other half of ShadowsocksSingbox: a SIP002 link, whose user part is in base64, but for
+// the 2022 ciphers, where it is not.
+func writeShadowsocksLink(out *T.Outbound) (*shareLink, error) {
+	options, err := optionsOf[T.ShadowsocksOutboundOptions](out.Options)
+	if err != nil {
+		return nil, err
+	}
+	link := newShareLink("ss", out.Tag, options.ServerOptions)
+	if strings.HasPrefix(options.Method, "2022-") {
+		link.setLogin(options.Method, options.Password)
+	} else {
+		link.user = base64Link(options.Method + ":" + options.Password)
+	}
+	if options.Plugin != "" {
+		plugin := options.Plugin
+		if options.PluginOptions != "" {
+			plugin += ";" + options.PluginOptions
+		}
+		link.set("plugin", plugin)
+	}
+	link.setBool("uot", options.UDPOverTCP != nil && options.UDPOverTCP.Enabled)
+	link.setFinalMask(options.FinalMask, nil)
+	return link, nil
+}

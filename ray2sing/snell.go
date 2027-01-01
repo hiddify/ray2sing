@@ -53,3 +53,26 @@ func SnellSingbox(snellURL string) (*T.Outbound, error) {
 		Options: options,
 	}, nil
 }
+
+// writeSnellLink is the other half of SnellSingbox.
+func writeSnellLink(out *T.Outbound) (*shareLink, error) {
+	options, err := optionsOf[T.SnellOutboundOptions](out.Options)
+	if err != nil {
+		return nil, err
+	}
+	link := newShareLink("snell", out.Tag, options.ServerOptions)
+	if options.UserKey == "" {
+		link.user = options.PSK
+	} else {
+		link.user = options.UserKey
+		link.set("psk", options.PSK)
+	}
+	link.setInt("version", options.Version)
+	link.set("obfs", options.ObfsOptions.ObfsMode)
+	link.set("obfs-host", options.ObfsOptions.ObfsHost)
+	link.set("mode", options.V6Options.Mode)
+	link.setBool("reuse", options.Reuse)
+	link.setDialer(options.DialerOptions)
+	link.setFinalMask(options.FinalMask, nil)
+	return link, nil
+}

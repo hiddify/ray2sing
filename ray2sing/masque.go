@@ -2,6 +2,7 @@ package ray2sing
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/netip"
@@ -283,4 +284,85 @@ func innerLinks(config string) ([]string, error) {
 		config = inner
 	}
 	return append(links, config), nil
+}
+
+// writeMasqueLink is the other half of MasqueSingbox, in the form with the device's id before the query.
+func writeMasqueLink(out *T.Outbound) (*shareLink, error) {
+	options, err := optionsOf[T.MASQUEOutboundOptions](out.Options)
+	if err != nil {
+		return nil, err
+	}
+	if options.Device == nil || options.Device.PrivateKey == "" {
+		return nil, errors.New("it has no device key")
+	}
+	if isWARPMasque(options) {
+		return nil, errors.New("a link to WARP is one of a warp endpoint")
+	}
+	vhttp := options.VHTTP
+	if vhttp == "" && options.UseHTTP2 {
+		vhttp = "h2"
+	}
+	link := &shareLink{scheme: "masque", name: out.Tag}
+	link.setMasqueDevice(options.Device)
+	link.set("transport", vhttp)
+	link.set("sni", options.ServerName)
+	link.setBool("insecure", options.MASQUEOutboundTLSOptions.Insecure)
+	link.setBool("use_ipv6", options.UseIPv6)
+	link.setDuration("udp_timeout", options.UDPTimeout)
+	link.setDuration("udp_keepalive_period", options.UDPKeepalivePeriod)
+	link.setInt("udp_initial_packet_size", int(options.UDPInitialPacketSize))
+	link.setDuration("reconnect_delay", options.ReconnectDelay)
+	link.setInt("mtu", int(options.MTU))
+	link.setList("pin", options.MASQUEOutboundTLSOptions.CertificatePublicKeySHA256)
+	link.set("fp", options.MASQUEOutboundTLSOptions.Fingerprint)
+	link.setMasqueTLS(options.MASQUEOutboundTLSOptions)
+	link.setFinalMask(options.FinalMask, nil)
+	return link, nil
+}
+
+func (l *shareLink) setMasqueDevice(device *T.MASQUEDeviceOptions) {
+	l.host = device.ID
+	l.set("key", device.PrivateKey)
+	l.set("peer", device.EndpointPublicKey)
+	l.set("addr", device.IPv4)
+	l.set("addr6", device.IPv6)
+	l.set("endpoint", device.EndpointV4)
+	l.set("endpoint6", device.EndpointV6)
+	if device.EndpointH2V4 != "" {
+		l.set("cfdef", device.EndpointH2V4)
+	} else {
+		l.set("cfdef", device.EndpointH2V6)
+	}
+	l.set("license", device.License)
+}
+
+// masqueDeviceLink is the other half of masqueAsWARP.
+func masqueDeviceLink(name string, options *T.WARPEndpointOptions) *shareLink {
+	masque := options.MASQUE
+	link := &shareLink{scheme: "masque", name: name}
+	link.setMasqueDevice(masque.Device)
+	link.set("transport", masque.VHTTP)
+	link.set("sni", masque.ServerName)
+	link.setBool("insecure", masque.TLS.Insecure)
+	link.setBool("use_ipv6", masque.UseIPv6)
+	link.setDuration("udp_timeout", options.UDPTimeout)
+	link.setDuration("udp_keepalive_period", masque.UDPKeepalivePeriod)
+	link.setInt("udp_initial_packet_size", int(masque.UDPInitialPacketSize))
+	link.setDuration("reconnect_delay", masque.ReconnectDelay)
+	link.setInt("mtu", int(options.MTU))
+	link.setList("pin", masque.TLS.CertificatePublicKeySHA256)
+	link.set("fp", masque.TLS.Fingerprint)
+	link.setMasqueTLS(masque.TLS)
+	scanner := options.Scanner
+	if scanner == nil || !scanner.Enabled {
+		link.set("scanner", "0")
+	}
+	if scanner != nil {
+		link.setInt("scan_count", scanner.Count)
+		link.setInt("scan_concurrency", scanner.Concurrency)
+		link.setDuration("max_rtt", scanner.MaxRTT)
+		link.setDuration("scan_timeout", scanner.Timeout)
+	}
+	link.setFinalMask(options.FinalMask, nil)
+	return link
 }

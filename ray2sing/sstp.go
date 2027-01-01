@@ -57,3 +57,24 @@ func SSTPSingbox(link string) (*T.Endpoint, error) {
 	}
 	return &T.Endpoint{Type: C.TypeSSTPClient, Tag: name, Options: options}, nil
 }
+
+// writeSstpLink is the other half of SSTPSingbox.
+func writeSstpLink(out *T.Endpoint) (*shareLink, error) {
+	options, err := optionsOf[T.SSTPClientEndpointOptions](out.Options)
+	if err != nil {
+		return nil, err
+	}
+	link := newShareLink("sstp", out.Tag, options.ServerOptions)
+	link.setLogin(options.Username, options.Password)
+	if tls := options.TLS; tls != nil {
+		link.set("sni", tls.ServerName)
+		link.setInsecure(tls.Insecure)
+	}
+	link.setList("auth", options.AuthMethods)
+	link.setBool("mppe", options.MPPE)
+	link.set("host", options.Host)
+	link.set("identity", options.Identity)
+	link.setDialer(options.DialerOptions)
+	link.setFinalMask(options.FinalMask, nil)
+	return link, nil
+}

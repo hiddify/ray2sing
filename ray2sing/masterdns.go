@@ -252,3 +252,59 @@ func masterdnsSmartPool(value string, resolvers []string) *T.SmartPoolOptions {
 	}
 	return smartPoolOption(value)
 }
+
+// writeMasterdnsLink is the other half of MasterdnsSingbox, in its URL form.
+func writeMasterdnsLink(out *T.Outbound) (*shareLink, error) {
+	options, err := optionsOf[T.MasterDNSOptions](out.Options)
+	if err != nil {
+		return nil, err
+	}
+	if len(options.Domains) == 0 {
+		return nil, fmt.Errorf("the tunnel domain is missing")
+	}
+	link := &shareLink{scheme: "masterdns", name: out.Tag, host: options.Domains[0]}
+	if len(options.Domains) > 1 {
+		link.setList("domains", options.Domains)
+	}
+	link.setList("resolvers", options.Resolvers)
+	link.set("encryption", options.Encryption)
+	link.set("key", options.Key)
+	link.set("mode", options.Mode)
+	link.set("balancing", options.Balancing)
+	link.setInt("packet_duplication", options.PacketDuplication)
+	link.setInt("setup_packet_duplication", options.SetupPacketDuplication)
+	link.set("upload_compression", options.UploadCompression)
+	link.set("download_compression", options.DownloadCompression)
+	link.setBool("base_encode", options.BaseEncode)
+	link.set("name_encoding", options.NameEncoding)
+	link.setInt("min_upload_mtu", options.MinUploadMTU)
+	link.setInt("max_upload_mtu", options.MaxUploadMTU)
+	link.setInt("min_download_mtu", options.MinDownloadMTU)
+	link.setInt("max_download_mtu", options.MaxDownloadMTU)
+	link.setDuration("mtu_test_timeout", options.MTUTestTimeout)
+	link.setInt("mtu_test_retries", options.MTUTestRetries)
+	link.setInt("mtu_test_parallelism", options.MTUTestParallelism)
+	link.setSwitch("auto_remove_low_mtu_resolvers", options.AutoRemoveLowMTUResolvers)
+	link.setSwitch("recheck_inactive_resolvers", options.RecheckInactiveResolvers)
+	link.setSwitch("auto_disable_timeout_resolvers", options.AutoDisableTimeoutResolvers)
+	link.setInt("workers", options.Workers)
+	link.setInt("process_workers", options.ProcessWorkers)
+	link.setInt("arq_window", options.ARQWindow)
+	link.setDuration("ready_timeout", options.ReadyTimeout)
+	link.setDuration("connect_timeout", options.ConnectTimeout)
+	link.set("log_level", options.LogLevel)
+	link.setSmartPool(options.SmartPool)
+	link.set("pretest_domain", options.PreTestDomain)
+	link.set("pretest_record_type", options.PreTestRecordType)
+	link.setBool("uot", options.UDPOverTCP != nil && options.UDPOverTCP.Enabled)
+	link.setDialer(options.DialerOptions)
+	link.setFinalMask(options.FinalMask, nil)
+	return link, nil
+}
+
+// setSwitch is the other half of toBoolN.
+func (l *shareLink) setSwitch(key string, value *bool) {
+	if value != nil {
+		l.set(key, boolParam(*value))
+	}
+}

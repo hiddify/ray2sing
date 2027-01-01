@@ -212,3 +212,17 @@ func awgValue(key string, value any) any {
 	}
 	return value
 }
+
+// setNoiseAsAWG is the other half of awgAsWireGuardNoise: noise with packets of its own, which only the AmneziaWG
+// values of a link have a place for.
+func (l *shareLink) setNoiseAsAWG(noise hiddify.FakePacketOptions) {
+	if !noise.Enabled {
+		return
+	}
+	for i, packet := range noise.Packets {
+		l.set("i"+strconv.Itoa(i+1), packet)
+	}
+	l.setInt("jc", int(noise.Count.To))
+	l.setInt("jmin", int(noise.Size.From))
+	l.setInt("jmax", int(noise.Size.To))
+}

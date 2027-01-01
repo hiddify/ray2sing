@@ -79,3 +79,24 @@ func HttpsSingbox(url string) (*T.Outbound, error) {
 	// }
 	return out, nil
 }
+
+// writeHttpLink is the other half of HttpSingbox and HttpsSingbox.
+func writeHttpLink(out *T.Outbound) (*shareLink, error) {
+	options, err := optionsOf[T.HTTPOutboundOptions](out.Options)
+	if err != nil {
+		return nil, err
+	}
+	scheme := "http"
+	if options.TLS != nil && options.TLS.Enabled {
+		scheme = "https"
+	}
+	link := newShareLink(scheme, out.Tag, options.ServerOptions)
+	link.setLogin(options.Username, options.Password)
+	if scheme == "https" {
+		link.set("sni", options.TLS.ServerName)
+		link.setInsecure(options.TLS.Insecure)
+	}
+	link.set("path", options.Path)
+	link.setFinalMask(options.FinalMask, nil)
+	return link, nil
+}

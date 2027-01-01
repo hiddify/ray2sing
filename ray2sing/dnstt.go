@@ -1,6 +1,7 @@
 package ray2sing
 
 import (
+	"strconv"
 	"strings"
 	"time"
 
@@ -83,4 +84,49 @@ func DnsttSingbox(vlessURL string) (*T.Outbound, error) {
 		Type:    "dnstt",
 		Options: d,
 	}, nil
+}
+
+// writeDnsttLink is the other half of DnsttSingbox.
+func writeDnsttLink(out *T.Outbound) (*shareLink, error) {
+	options, err := optionsOf[T.DnsttOptions](out.Options)
+	if err != nil {
+		return nil, err
+	}
+	link := &shareLink{scheme: "dnstt", name: out.Tag, host: options.Domain}
+	number := func(key string, value *int) {
+		if value != nil {
+			link.set(key, strconv.Itoa(*value))
+		}
+	}
+	duration := func(key string, value *badoption.Duration) {
+		if value != nil {
+			link.set(key, value.Build().String())
+		}
+	}
+	link.set("pubkey", options.PublicKey)
+	link.set("domain", options.Domain)
+	link.setList("resolver", options.Resolvers)
+	link.set("pretest-domain", options.PreTestDomain)
+	link.set("pretest-record-type", options.PreTestRecordType)
+	link.set("record-type", options.RecordType)
+	link.set("utls", options.UTLSClientHelloID)
+	link.set("dnstt-compat", boolParam(options.DnsttCompat))
+	number("clientid-size", options.ClientIDSize)
+	number("max-qname-len", options.MaxQnameLen)
+	number("max-num-labels", options.MaxNumLabels)
+	if options.RPS != nil {
+		link.set("rps", strconv.FormatFloat(*options.RPS, 'f', -1, 64))
+	}
+	link.setBool("single-resolver", options.SingleResolver)
+	number("mtu", options.MTU)
+	number("max-streams", options.MaxStreams)
+	duration("idle-timeout", options.IdleTimeout)
+	duration("keepalive", options.KeepAlive)
+	link.setBool("udp-accept-errors", options.UdpAcceptErrors)
+	link.set("udp-shared-socket", boolParam(options.UdpSharedSocket))
+	number("udp-workers", options.UdpWorkers)
+	link.setSmartPool(options.SmartPool)
+	link.setDialer(options.DialerOptions)
+	link.setFinalMask(options.FinalMask, nil)
+	return link, nil
 }

@@ -30,7 +30,7 @@ type xrayQuicParams struct {
 	} `json:"udpHop"`
 }
 
-type xrayHysteriaFinalMask struct {
+type linkHysteriaFinalMask struct {
 	UDP        []T.FinalMaskItem `json:"udp"`
 	QuicParams *xrayQuicParams   `json:"quicParams"`
 }
@@ -48,7 +48,7 @@ func applyHysteria2FinalMask(link string, opts *T.Hysteria2OutboundOptions) {
 	if err != nil || strings.TrimSpace(content) == "" {
 		return // applyFinalMask reports a bad fm
 	}
-	var fm xrayHysteriaFinalMask
+	var fm linkHysteriaFinalMask
 	if err := sjson.Unmarshal([]byte(content), &fm); err != nil {
 		return
 	}
@@ -166,4 +166,39 @@ func xrayBandwidthMbps(raw sjson.RawMessage) (int, error) {
 	}
 	// sing-box: 1 Mbps = 125000 bytes per second
 	return max(1, int(math.Round(bytesPerSecond/125000))), nil
+}
+
+// hysteria2QuicParams is the other half of applyHysteria2FinalMask: the options that only Xray's quicParams have
+// a place for in a link.
+func hysteria2QuicParams(opts *T.Hysteria2OutboundOptions) map[string]any {
+	params := map[string]any{}
+	if opts.UpMbps > 0 {
+		params["congestion"] = "brutal"
+		params["brutalUp"] = xrayBandwidthText(opts.UpMbps)
+	}
+	if opts.DownMbps > 0 {
+		params["brutalDown"] = xrayBandwidthText(opts.DownMbps)
+	}
+	if opts.BBRProfile != "" {
+		params["bbrProfile"] = opts.BBRProfile
+	}
+	if seconds := int64(opts.IdleTimeout.Build() / time.Second); seconds > 0 {
+		params["maxIdleTimeout"] = seconds
+	}
+	if seconds := int64(opts.KeepAlivePeriod.Build() / time.Second); seconds > 0 {
+		params["keepAlivePeriod"] = seconds
+	}
+	if opts.DisablePathMTUDiscovery {
+		params["disablePathMTUDiscovery"] = true
+	}
+	if opts.DisableChromeParrot {
+		params["disableChromeParrot"] = true
+	}
+	return params
+}
+
+// xrayBandwidthText is the other half of xrayBandwidthMbps. Xray's "mbps" is of 1024*1024 bits, and sing-box's
+// is not, so it is written in bits.
+func xrayBandwidthText(mbps int) string {
+	return strconv.Itoa(mbps*1000000) + " bps"
 }

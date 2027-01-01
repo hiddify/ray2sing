@@ -100,3 +100,32 @@ func kcpFinalMask(decoded map[string]string) *option.FinalMaskOptions {
 	}
 	return &option.FinalMaskOptions{UDP: masks}
 }
+
+// kcpLinkMask is the other half of kcpFinalMask: the headerType, the host and the seed that stand for the masks
+// of mask. ok is false when they are not those of such a link, which then has them in fm=.
+func kcpLinkMask(mask *option.FinalMaskOptions) (header, domain, seed string, ok bool) {
+	if mask == nil || len(mask.TCP) > 0 || len(mask.UDP) == 0 || len(mask.UDP) > 2 {
+		return "", "", "", false
+	}
+	for i, item := range mask.UDP {
+		var settings map[string]string
+		if item.Type != "mkcp-legacy" || len(item.Settings) > 0 && json.Unmarshal(item.Settings, &settings) != nil {
+			return "", "", "", false
+		}
+		if i == 0 {
+			seed = settings["value"]
+		} else {
+			header, domain = settings["header"], settings["value"]
+		}
+		if (settings["header"] != "") != (i == 1) {
+			return "", "", "", false
+		}
+	}
+	if domain != "" && header != "dns" {
+		return "", "", "", false
+	}
+	if header == "wechat" {
+		header = "wechat-video"
+	}
+	return header, domain, seed, true
+}

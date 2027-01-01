@@ -60,3 +60,34 @@ func masqueClientSingbox(u *UrlSchema) (*T.Endpoint, error) {
 	}
 	return out, nil
 }
+
+// writeMasqueClientLink is the other half of masqueClientSingbox.
+func writeMasqueClientLink(out *T.Endpoint) (*shareLink, error) {
+	options, err := optionsOf[T.MASQUEClientEndpointOptions](out.Options)
+	if err != nil {
+		return nil, err
+	}
+	link := newShareLink("masque", out.Tag, options.ServerOptions)
+	link.set("protocol", "connect-ip")
+	link.set("user", options.Username)
+	link.set("pass", options.Password)
+	link.set("path", options.Path)
+	headers := map[string]string{}
+	for name, values := range options.Headers {
+		if len(values) == 0 {
+			continue
+		}
+		if strings.EqualFold(name, "host") {
+			link.set("host", values[0])
+		} else {
+			headers[name] = values[0]
+		}
+	}
+	if len(headers) > 0 {
+		link.set("headers", jsonLine(headers))
+	}
+	link.setInt("version", options.Version)
+	link.setTLS(options.TLS, options.Server)
+	link.setFinalMask(options.FinalMask, nil)
+	return link, nil
+}

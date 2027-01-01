@@ -66,3 +66,15 @@ func psiphonScanner(params map[string]string) *T.PsiphonScannerOptions {
 	}
 	return scanner
 }
+
+// setEdgeSearch is the other half of edgeSearchOptions.
+func (l *shareLink) setEdgeSearch(options T.EdgeSearchOptions) {
+	if options.SearchTimeout < 0 {
+		l.set("search_timeout", "deep")
+	} else {
+		l.setDuration("search_timeout", options.SearchTimeout)
+	}
+	l.setInt("deep_concurrency", options.DeepConcurrency)
+	l.setInt("block_bits_ipv4", options.BlockBitsIPv4)
+	l.setInt("block_bits_ipv6", options.BlockBitsIPv6)
+}

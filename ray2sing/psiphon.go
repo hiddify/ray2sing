@@ -53,3 +53,35 @@ func psiphonMode(value string) string {
 	}
 	return ""
 }
+
+// writePsiphonLink is the other half of PsiphonSingbox.
+func writePsiphonLink(out *T.Outbound) (*shareLink, error) {
+	options, err := optionsOf[T.PsiphonOutboundOptions](out.Options)
+	if err != nil {
+		return nil, err
+	}
+	link := &shareLink{scheme: "psiphon", name: out.Tag}
+	link.set("region", options.EgressRegion)
+	link.set("mode", options.ProtocolMode)
+	link.set("compartment_id", options.InproxyPersonalCompartmentID)
+	link.set("osl_root_url", options.ObfuscatedServerListRootURL)
+	link.set("remote_server_list_url", options.RemoteServerListURL)
+	link.set("remote_server_list_download_filename", options.RemoteServerListDownloadFilename)
+	link.set("remote_server_list_signature_public_key", options.RemoteServerListSignaturePublicKey)
+	if scanner := options.Scanner; scanner != nil {
+		if scanner.Enabled != nil {
+			link.set("scanner", boolParam(*scanner.Enabled))
+		}
+		link.setList("scan_sets", scanner.Sets)
+		link.setPrefixes("scan_cidrs", scanner.CIDRs)
+		link.setList("scan_sni", scanner.ServerNames)
+		link.setInt("scan_candidates", scanner.Candidates)
+		link.setInt("scan_count", scanner.Count)
+		link.setInt("scan_concurrency", scanner.Concurrency)
+		link.setDuration("scan_timeout", scanner.Timeout)
+		link.setDuration("max_rtt", scanner.MaxRTT)
+		link.setEdgeSearch(scanner.EdgeSearchOptions)
+	}
+	link.setFinalMask(options.FinalMask, nil)
+	return link, nil
+}

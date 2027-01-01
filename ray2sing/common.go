@@ -392,20 +392,7 @@ func getTransportOptions(decoded map[string]string) (*option.V2RayTransportOptio
 				transportOptions.XHTTPOptions.Path = path
 			}
 			if dl := x.DownloadSettings; dl != nil {
-				if dl.XHTTPSettings != nil {
-					if dl.XHTTPSettings.Path != "" {
-						dl.Path = dl.XHTTPSettings.Path
-					}
-					if dl.XHTTPSettings.Host != "" {
-						dl.Host = dl.XHTTPSettings.Host
-					}
-					if len(dl.XHTTPSettings.Headers) > 0 {
-						dl.Headers = dl.XHTTPSettings.Headers
-					}
-					if dl.XHTTPSettings.H2Params != nil {
-						dl.H2Params = dl.XHTTPSettings.H2Params
-					}
-				}
+				dl.mergeXHTTPSettings()
 				transportOptions.XHTTPOptions.Download = &option.V2RayXHTTPDownloadOptions{
 					V2RayXHTTPBaseOptions: dl.V2RayXHTTPBaseOptions,
 					ServerOptions: option.ServerOptions{

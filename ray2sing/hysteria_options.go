@@ -72,3 +72,11 @@ func parseHopInterval(value string) (interval badoption.Duration, intervalMax ba
 	}
 	return interval, intervalMax
 }
+
+// setPortOfRanges gives a link of a proxy that has only ports to hop between the first of them.
+func (l *shareLink) setPortOfRanges(ranges []string) {
+	if l.port == 0 && len(ranges) > 0 {
+		low, _, _ := strings.Cut(ranges[0], ":")
+		l.port = toUInt16(low, 0)
+	}
+}

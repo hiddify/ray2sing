@@ -62,3 +62,24 @@ func gooseRelayScriptIDs(value string) []string {
 	}
 	return ids
 }
+
+// writeGooseRelayLink is the other half of GooseRelaySingbox.
+func writeGooseRelayLink(out *T.Outbound) (*shareLink, error) {
+	options, err := optionsOf[T.GooseRelayOptions](out.Options)
+	if err != nil {
+		return nil, err
+	}
+	link := &shareLink{scheme: "gooserelay", name: out.Tag, user: options.TunnelKey}
+	if options.GoogleHost != "" {
+		host, port, err := net.SplitHostPort(options.GoogleHost)
+		if value, portErr := strconv.ParseUint(port, 10, 16); err == nil && portErr == nil {
+			link.host, link.port = host, uint16(value)
+		} else {
+			link.set("google_host", options.GoogleHost)
+		}
+	}
+	link.setList("script", options.ScriptKeys)
+	link.setList("sni", options.SNI)
+	link.setFinalMask(options.FinalMask, nil)
+	return link, nil
+}

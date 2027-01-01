@@ -40,3 +40,15 @@ func SocksSingbox(url string) (*T.Outbound, error) {
 	// }
 	return out, nil
 }
+
+// writeSocksLink is the other half of SocksSingbox.
+func writeSocksLink(out *T.Outbound) (*shareLink, error) {
+	options, err := optionsOf[T.SOCKSOutboundOptions](out.Options)
+	if err != nil {
+		return nil, err
+	}
+	link := newShareLink("socks"+options.Version, out.Tag, options.ServerOptions)
+	link.setLogin(options.Username, options.Password)
+	link.setFinalMask(options.FinalMask, nil)
+	return link, nil
+}

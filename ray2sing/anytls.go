@@ -53,3 +53,17 @@ func AnyTLSSingbox(anytlsURL string) (*T.Outbound, error) {
 		},
 	}, nil
 }
+
+// writeAnyTLSLink is the other half of AnyTLSSingbox.
+func writeAnyTLSLink(out *T.Outbound) (*shareLink, error) {
+	options, err := optionsOf[T.AnyTLSOutboundOptions](out.Options)
+	if err != nil {
+		return nil, err
+	}
+	link := newShareLink("anytls", out.Tag, options.ServerOptions)
+	link.user = options.Password
+	link.setTLS(options.TLS, options.Server)
+	link.setDialer(options.DialerOptions)
+	link.setFinalMask(options.FinalMask, nil)
+	return link, nil
+}

@@ -44,3 +44,17 @@ func TrojanSingbox(trojanURL string) (*T.Outbound, error) {
 		},
 	}, nil
 }
+
+// writeTrojanLink is the other half of TrojanSingbox.
+func writeTrojanLink(out *T.Outbound) (*shareLink, error) {
+	options, err := optionsOf[T.TrojanOutboundOptions](out.Options)
+	if err != nil {
+		return nil, err
+	}
+	link := newShareLink("trojan", out.Tag, options.ServerOptions)
+	link.user = options.Password
+	if options.TLS == nil || !options.TLS.Enabled {
+		link.set("security", "none")
+	}
+	return link, link.setStream(options.DialerOptions, options.Transport, options.TLS, options.Multiplex, options.Server)
+}
