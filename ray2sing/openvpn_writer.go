@@ -62,6 +62,10 @@ func writeOVPN(options *T.OpenVPNClientEndpointOptions) (string, error) {
 		}
 	}
 	block := func(name string, lines []string) {
+		if strings.ContainsAny(strings.Join(lines, ""), "<>") { // it would end the block, and what follows be directives
+			failed = fmt.Errorf("%s has a character that a .ovpn file can not have", name)
+			return
+		}
 		if len(lines) > 0 {
 			out.WriteString("<" + name + ">\n" + strings.TrimSpace(strings.Join(lines, "\n")) + "\n</" + name + ">\n")
 		}

@@ -728,7 +728,8 @@ func flattenXraySettings(settings map[string]any) map[string]any {
 	return flat
 }
 
-// xrayHTTPLink returns the link of an HTTP outbound, which libxray has none for, or "" without a server.
+// xrayHTTPLink returns the link of an HTTP outbound, which libxray has none for, or "" without a server, or with
+// something the link has no place for: read without it, the login would go out with less protection, or none.
 func xrayHTTPLink(outbound map[string]any) string {
 	settings, _ := outbound["settings"].(map[string]any)
 	settings = flattenXraySettings(settings)
@@ -738,9 +739,26 @@ func xrayHTTPLink(outbound map[string]any) string {
 	if link.host == "" || link.port == 0 {
 		return ""
 	}
+	if headers, _ := settings["headers"].(map[string]any); len(headers) > 0 {
+		return ""
+	}
+	switch strings.ToLower(xrayText(stream["network"])) {
+	case "", "tcp", "raw":
+	default:
+		return ""
+	}
 	link.setLogin(xrayText(settings["user"]), xrayText(settings["pass"]))
-	if security := xrayText(stream["security"]); strings.EqualFold(security, "tls") {
+	switch strings.ToLower(xrayText(stream["security"])) {
+	case "", "none":
+	default:
+		return ""
+	case "tls":
 		tlsSettings, _ := stream["tlsSettings"].(map[string]any)
+		for _, check := range []string{"pinnedPeerCertSha256", "pinnedPeerCertificateChainSha256", "pinnedPeerCertificatePublicKeySha256", "verifyPeerCertByName", "certificates", "echConfigList"} {
+			if value := tlsSettings[check]; !isEmptyValue(value) {
+				return ""
+			}
+		}
 		link.scheme = "https"
 		link.set("sni", xrayText(tlsSettings["serverName"]))
 		insecure, _ := tlsSettings["allowInsecure"].(bool)

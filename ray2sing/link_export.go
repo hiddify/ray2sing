@@ -422,11 +422,14 @@ func handshakeViaText(helper *OutEnd) (string, error) {
 				return options.EgressRegion, nil
 			}
 		case *T.SOCKSOutboundOptions:
+			if options.Version != "" && options.Version != "5" || options.Detour.Tag != "" { // alone it would connect from another address
+				break
+			}
 			proxy := newShareLink("socks5", "", options.ServerOptions)
 			proxy.setLogin(options.Username, options.Password)
 			return proxy.String(), nil
 		case *T.HTTPOutboundOptions:
-			if options.TLS == nil && options.Path == "" {
+			if options.TLS == nil && options.Path == "" && len(options.Headers) == 0 && options.Detour.Tag == "" {
 				proxy := newShareLink("http", "", options.ServerOptions)
 				proxy.setLogin(options.Username, options.Password)
 				return proxy.String(), nil
@@ -479,7 +482,11 @@ func compareChains(written, read []*OutEnd, prepare func(any)) ([]string, error)
 		if err != nil {
 			return nil, err
 		}
+		unchecked := connectsUnchecked(read[i])
 		for _, name := range differences {
+			if unchecked && pinOptions[name] {
+				return nil, errors.New("a link has no form for its " + name + ", and without it nothing tells its server from another")
+			}
 			if essentialOptions[name] {
 				return nil, errors.New("a link has no form for its " + name)
 			}
@@ -498,6 +505,20 @@ var essentialOptions = map[string]bool{
 	"obfs.password": true, "plugin": true, "plugin_opts": true, "transport.type": true, "transport.path": true, "transport.host": true,
 	"transport.service_name": true, "tls.enabled": true, "tls.reality": true, "tls.reality.public_key": true, "tls.reality.short_id": true,
 	"detour": true, "servers": true, "static_key": true, "tls.client_certificate": true, "tls.client_key": true, "tls.control_wrap": true,
+	"private_key_path": true, "private_key_passphrase": true, "headers.Authorization": true, "headers.Proxy-Authorization": true,
+}
+
+// pinOptions tell the server's certificate. They count with insecure too, which then is no risk.
+var pinOptions = map[string]bool{"tls.certificate_sha256": true, "tls.certificate_public_key_sha256": true}
+
+// connectsUnchecked says whether the proxy takes any certificate.
+func connectsUnchecked(item *OutEnd) bool {
+	wrapper, ok := item.options().(T.OutboundTLSOptionsWrapper)
+	if !ok {
+		return false
+	}
+	tls := wrapper.TakeOutboundTLSOptions()
+	return tls != nil && tls.Insecure
 }
 
 func compareProxies(written, read *OutEnd, prepare func(any)) ([]string, error) {
