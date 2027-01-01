@@ -290,8 +290,10 @@ func getTransportOptions(decoded map[string]string) (*option.V2RayTransportOptio
 				"Pragma":             {"no-cache"},
 			}
 		}
-		if host != "" {
-			transportOptions.HTTPOptions.Host = badoption.Listable[string]{host}
+		for _, one := range strings.Split(host, ",") { // one of them is picked for each request
+			if one = strings.TrimSpace(one); one != "" {
+				transportOptions.HTTPOptions.Host = append(transportOptions.HTTPOptions.Host, one)
+			}
 		}
 		httpPath := path
 		if httpPath == "" {

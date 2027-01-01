@@ -635,6 +635,22 @@ var transportALPN = map[string]string{
 	C.V2RayTransportTypeWebsocket: "http/1.1", C.V2RayTransportTypeHTTPUpgrade: "http/1.1", C.V2RayTransportTypeGRPC: "h2", C.V2RayTransportTypeQUIC: "h3",
 }
 
+// requestPath is path as the client sends it: with a slash before it and escaped. sorted is for a query that the reader of a
+// link puts in order, as it takes the early data out of it.
+func requestPath(path string, sorted bool) string {
+	if !strings.HasPrefix(path, "/") {
+		path = "/" + path
+	}
+	parsed, err := url.Parse(escapeBadPercent(path))
+	if err != nil {
+		return path
+	}
+	if sorted {
+		parsed.RawQuery = parsed.Query().Encode()
+	}
+	return parsed.String()
+}
+
 // fillDefaults writes in fields what the core does with an option that is not there, where a link always gives
 // it a value, and leaves out what it does not use.
 func fillDefaults(fields map[string]any) {
@@ -683,6 +699,7 @@ func fillDefaults(fields map[string]any) {
 			delete(transport, "early_data_header_name")
 		}
 		usual(transport, "path", "/")
+		transport["path"] = requestPath(text(transport, "path"), !isEmptyValue(transport["max_early_data"]))
 	case C.V2RayTransportTypeHTTPUpgrade:
 		headers := object(transport, "headers")
 		for name := range headers {
@@ -692,6 +709,7 @@ func fillDefaults(fields map[string]any) {
 			}
 		}
 		usual(transport, "path", "/")
+		transport["path"] = requestPath(text(transport, "path"), false)
 	case C.V2RayTransportTypeHTTP:
 		usual(transport, "path", "/")
 	}
@@ -745,6 +763,7 @@ func fillDefaults(fields map[string]any) {
 	case C.TypeTUIC:
 		usual(fields, "heartbeat", "10s")
 	case C.TypeSSH:
+		usual(fields, "udp_over_tcp", true) // a link always has it, and a server without it loses nothing
 		var keys []any
 		for _, key := range sshPrivateKeys([]string{lines(fields, "private_key")}) {
 			keys = append(keys, strings.Join(strings.Fields(key), "\n"))
@@ -752,6 +771,18 @@ func fillDefaults(fields map[string]any) {
 		fields["private_key"] = keys
 	case C.TypeWireGuard, C.TypeAwg, C.TypeWARP:
 		usual(fields, "mtu", float64(defaultWireGuardMTU))
+		if text(fields, "type") == C.TypeWARP {
+			masque := object(fields, "masque")
+			switch {
+			case masque["enabled"] == true: // the older way to say it
+				usual(fields, "mode", "masque")
+			case object(fields, "awg") != nil:
+				usual(fields, "mode", "awg")
+			default:
+				usual(fields, "mode", "wg")
+			}
+			delete(masque, "enabled")
+		}
 		if masque := object(fields, "masque"); text(masque, "handshake_detour") != "" {
 			masque["handshake_detour"] = "helper" // another tag when it is read
 		}
@@ -769,6 +800,7 @@ func fillDefaults(fields map[string]any) {
 		}
 		usual(fields, "flavor", "anyconnect")
 	case C.TypeOpenVPNClient:
+		usual(fields, "mode", "tls")
 		tls := object(fields, "tls")
 		for _, from := range []map[string]any{fields, tls, object(tls, "control_wrap")} {
 			for _, key := range []string{"static_key", "certificate", "client_certificate", "client_key", "key"} {
